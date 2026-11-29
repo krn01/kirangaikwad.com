@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Kiran Gaikwad’s personal portfolio on software engineering, applied AI, and robotics.">
+<meta name="theme-color" content="#111612">
+<title>Kiran Gaikwad · Software & Robotics</title>
+<style>
+:root{color-scheme:dark;--ink:#f1f4e9;--muted:#b3bdb1;--accent:#d1f878;--line:#39443a;--page:#111612}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--page);color:var(--ink);font:1rem/1.65 system-ui,sans-serif}
+a{color:inherit;text-underline-offset:.26em}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:5px}
+.wrap{width:min(1120px,calc(100% - 3rem));margin-inline:auto}
+header{border-bottom:1px solid var(--line)}
+nav{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding-block:1.25rem}
+nav a{text-decoration:none}
+.brand{display:flex;align-items:center;gap:.75rem;font-weight:700}
+.mark{display:grid;place-items:center;width:2rem;height:2rem;background:var(--accent);color:var(--page);font:700 .8rem ui-monospace,monospace}
+.links{display:flex;gap:clamp(.8rem,3vw,2rem);color:var(--muted)}
+.links a:hover{color:var(--accent)}
+.hero{display:grid;grid-template-columns:1.35fr 1fr;gap:clamp(1.5rem,5vw,5rem);align-items:center;padding-block:clamp(3rem,8vw,7rem)}
+.label,.tag,.caption{font:500 .875rem/1.4 ui-monospace,monospace}
+.label{color:var(--accent);letter-spacing:.11em;text-transform:uppercase}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(3.2rem,8vw,7rem);font-weight:700;line-height:.94;letter-spacing:-.085em;margin:.65rem 0 1.5rem}
+h1 span{display:block;color:var(--accent)}
+.lede{max-width:38ch;font-size:clamp(1.1rem,2vw,1.35rem);color:var(--muted)}
+.button{display:inline-flex;background:var(--accent);color:var(--page);padding:.65rem 1.1rem;text-decoration:none;margin-top:1.7rem;font-weight:700}
+.button:hover{background:var(--ink)}
+.visual{aspect-ratio:1;position:relative;overflow:hidden;margin:0;border:1px solid var(--line);background:linear-gradient(90deg,#344336 1px,transparent 1px),linear-gradient(#344336 1px,transparent 1px),radial-gradient(ellipse at center,#2d412b,#151d17 72%);background-size:9% 9%,9% 9%,100% 100%;background-position:center}
+.orbit{position:absolute;inset:16%;border:1px solid #a1cb6c;border-radius:50%;transform:rotate(-33deg) scaleY(.58);box-shadow:0 0 28px #a1cb6c38}
+.orbit:nth-child(2){transform:rotate(37deg) scaleY(.68);inset:21%;border-color:#6e9365}
+.orbit:nth-child(3){transform:rotate(92deg) scaleY(.71);inset:23%}
+.core{position:absolute;inset:calc(50% - .5rem);background:var(--accent);border-radius:50%;box-shadow:0 0 34px 12px #b8f06a5e}
+.node{position:absolute;width:.55rem;height:.55rem;border-radius:50%;background:var(--accent);left:74%;top:29%;box-shadow:0 0 12px var(--accent)}
+.caption{position:absolute;left:1rem;bottom:1rem;color:var(--muted);background:#151d17;padding:.35rem .55rem}
+section{border-top:1px solid var(--line);padding-block:clamp(2.5rem,5vw,4.8rem)}
+h2{font-size:clamp(2rem,5vw,3.4rem);letter-spacing:-.06em;line-height:1.1;margin-bottom:1.4rem}
+.projects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+article{padding:clamp(1.25rem,2.8vw,2rem);background:#18201a}
+h3{font-size:1.35rem;line-height:1.2;margin:.8rem 0}
+article p,.about p{color:var(--muted)}
+.tag{color:var(--accent)}
+.about{display:grid;grid-template-columns:1fr 1.4fr;gap:1.5rem}
+.about p+p{margin-top:.8rem}
+footer{border-top:1px solid var(--line);padding-block:1.5rem;color:var(--muted)}
+footer .wrap{display:flex;justify-content:space-between;gap:1rem}
+@media(max-width:730px){.hero,.projects,.about{grid-template-columns:1fr}.visual{aspect-ratio:1.65}.about{gap:0}}
+@media(max-width:370px){.wrap{width:calc(100% - 2rem)}.mark{display:none}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body id="top">
+<header><nav class="wrap" aria-label="Main navigation">
+<a class="brand" href="#top"><span class="mark" aria-hidden="true">KG</span>Kiran Gaikwad</a>
+<div class="links"><a href="#projects">Projects</a><a href="#about">About</a></div>
+</nav></header>
+<main class="wrap">
+<div class="hero">
+<div>
+<p class="label">Software engineering &amp; robotics</p>
+<h1>Kiran <span>Gaikwad</span></h1>
+<p class="lede">I work on AI for IT operations and explore how robots learn, navigate, and act in the physical world.</p>
+<a class="button" href="#projects">Explore projects</a>
+</div>
+<figure class="visual" aria-label="Abstract illustration of intersecting paths around a point">
+<div class="orbit"></div><div class="orbit"></div><div class="orbit"></div><div class="core"></div><div class="node"></div>
+</figure>
+</div>
+<section id="projects" aria-labelledby="projects-title">
+<h2 id="projects-title">Selected work</h2>
+<div class="projects">
+<article><span class="tag">IT operations automation</span><h3>Autonomics at SoundHound / Amelia</h3><p>As a founding engineer, I helped build Autonomics, an enterprise platform customers use to create their own automations for IT operations and business processes using drag-and-drop tools or AI. I redesigned its execution engine and led the development of its analytics and event correlation systems.</p></article>
+<article><span class="tag">Applied AI</span><h3>OpsPilot</h3><p>Exploring how language models can support root cause analysis in IT operations by helping engineers investigate incidents and trace likely causes.</p></article>
+<article><span class="tag">Autonomous flight</span><h3>Autonomous navigation without GPS</h3><p>Developing a drone that can navigate dynamic environments without GPS. It uses onboard cameras and inertial sensors to estimate its position, replan as obstacles move, and return home autonomously.</p></article>
+<article><span class="tag">Robot learning</span><h3>Teaching a robot arm</h3><p>Experimenting with teleoperated demonstrations and training policies for tabletop manipulation.</p></article>
+</div>
+</section>
+<section class="about" id="about" aria-labelledby="about-title">
+<h2 id="about-title">About me</h2>
+<div><p>I’m a software engineer with 15+ years of experience. My professional work spans operational automation, incident analysis, and applied AI.</p>
+<p>Outside of work, I prototype with drones and robot arms. I’m interested in what it takes to move from a simulation or a recorded demonstration to a system that works on real hardware.</p></div>
+</section>
+</main>
+<footer><div class="wrap"><span>Kiran Gaikwad</span><a href="#top">Back to top</a></div></footer>
+</body>
+</html>

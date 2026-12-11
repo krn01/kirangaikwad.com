@@ -1,9 +1,9 @@
 # kirangaikwad.com — agent guidance
 
-Kiran Gaikwad's personal website: one static page served by GitHub Pages at https://kirangaikwad.com (CNAME at the root, `.nojekyll`, no build step). Files: `index.html`, icons, `CNAME`, `README.md`.
+Kiran Gaikwad's personal website: one static page served by GitHub Pages at https://kirangaikwad.com (CNAME at the root, `.nojekyll`, no build step). Files: `index.html`, icons, `CNAME`, `README.md`; `worker/` for the voice-interview backend (see the voice issues); `voice/` for the persona facts the voice assistant may use.
 
 ## Rules
-- Static only: no build step, no dependencies, no server code in this repository. Anything that needs a backend or a secret (an API key, a token) lives in a separate repository and is called from here over HTTPS; never put a secret in client code.
+- The page is static: no build step, no dependencies for `index.html`. Server code is allowed only under `worker/` (a Cloudflare Worker deployed by GitHub Actions); secrets live only in Cloudflare and GitHub Actions secrets, never in files. The page calls the worker over HTTPS.
 - Keep the page self-contained: no external scripts without a decision recorded in this file; fonts and images local or from a named provider.
 - Accessibility and performance are part of done: semantic HTML, alt text, no layout shift.
 - Public repository: anyone can read the source and the history. Nothing private or personal beyond what the page already shows.

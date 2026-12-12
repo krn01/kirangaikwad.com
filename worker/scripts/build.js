@@ -32,5 +32,9 @@ if (text.trim().length === 0) {
   process.exit(1);
 }
 
+// Trim so a file with surrounding whitespace (e.g. a trailing newline)
+// bakes in exactly the persona text, matching what the test suite compares
+// the minted session's instructions against.
+text = text.trim();
 writeFileSync(targetPath, "export const INSTRUCTIONS = " + JSON.stringify(text) + ";\n");
 console.log("build: baked " + text.length + " chars of instructions into src/instructions.generated.js");

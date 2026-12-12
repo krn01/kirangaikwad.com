@@ -36,4 +36,20 @@ for line in problems: print(line)
 print(f"{len(pages)} page(s) checked")
 sys.exit(1 if problems else 0)
 PY
+
+echo "== worker"
+if [ -d worker ]; then
+  if bash worker/test/run_tests.sh; then
+    :
+  else
+    status=$?
+    if [ "$status" -eq 75 ]; then
+      echo "worker tests NOT RUN (toolchain, network or keys unavailable) - not a pass"
+    fi
+    exit "$status"
+  fi
+else
+  echo "(no worker/ directory; nothing to run)"
+fi
+
 echo "all checks passed"

@@ -66,6 +66,12 @@ origin gets no allow-origin header.
 | Per-session limit | at most 10 minutes, returned as `minute_limit` | — (the page hangs up) |
 | Client-secret lifetime | 10 minutes (`expires_after.seconds = 600`) | — (OpenAI) |
 
+The per-IP identity is the visitor's IP from the `CF-Connecting-IP` header,
+which Cloudflare's edge sets authoritatively (overwriting any value a client
+sends, so it is not spoofable in production). `request.cf` carries no `clientIp`
+field in the bundled `@cloudflare/workers-types`, so the header is the
+supported source.
+
 Minutes are counted from what the page reports via `/usage`; the worker
 never records audio or transcripts and reserves nothing at mint time.
 

@@ -171,12 +171,20 @@ function check(name, cond, detail = "") {
 }
 
 function client(base) {
-  const sessionReq = async (token, { origin = null } = {}) => {
+  // `ip` sets the CF-Connecting-IP header. Cloudflare's edge sets it
+  // authoritatively in production (overwriting client values); miniflare
+  // honors it locally too, so distinct values here exercise true per-IP
+  // isolation against one shared KV.
+  const headersFor = ({ origin = null, ip = null } = {}) => {
     const headers = { "content-type": "application/json" };
     if (origin) headers["origin"] = origin;
+    if (ip) headers["cf-connecting-ip"] = ip;
+    return headers;
+  };
+  const sessionReq = async (token, opts = {}) => {
     const r = await fetch(`${base}/session`, {
       method: "POST",
-      headers,
+      headers: headersFor(opts),
       body: JSON.stringify(token === undefined ? {} : { token }),
     });
     let body = null;
@@ -185,12 +193,10 @@ function client(base) {
     } catch {}
     return { status: r.status, body, headers: r.headers };
   };
-  const usageReq = async (minutes, { origin = null } = {}) => {
-    const headers = { "content-type": "application/json" };
-    if (origin) headers["origin"] = origin;
+  const usageReq = async (minutes, opts = {}) => {
     const r = await fetch(`${base}/usage`, {
       method: "POST",
-      headers,
+      headers: headersFor(opts),
       body: JSON.stringify({ minutes }),
     });
     let body = null;
@@ -229,9 +235,15 @@ async function main() {
   }
 
   try {
-    // ---- Phase A: fresh KV - usage validation, mint-fail path, daily cap, CORS ----
+    // ---- Phase A: usage validation, daily cap + per-IP isolation, mint-fail, CORS ----
+    // One wrangler instance (one shared KV) and two distinct visitor IPs via
+    // the CF-Connecting-IP header. This proves true per-IP isolation: the
+    // over-cap IP is 429'd while the fresh IP is unaffected. (In production
+    // the edge sets this header authoritatively; miniflare honors it locally.)
     const w1 = await startInstance(await pickPort(), TURNSTILE_PASS_SECRET, "");
     const a = client(w1.base);
+    const IP1 = "203.0.113.10"; // the visitor we will drive past the daily cap
+    const IP2 = "203.0.113.20"; // an independent visitor, must stay under cap
 
     for (const [value, label] of [
       [undefined, "missing"],
@@ -239,9 +251,9 @@ async function main() {
       [-1, "negative"],
       [1.5, "fractional"],
     ]) {
-      const r = await a.usageReq(value);
+      const r = await a.usageReq(value, { ip: IP1 });
       check(`/usage rejects ${label} minutes with 400`, r.status === 400, `got ${r.status}`);
-      const after = await a.usageReq(0);
+      const after = await a.usageReq(0, { ip: IP1 });
       check(
         `/usage ${label} minutes not counted`,
         after.status === 200 && after.body.minutes_used_today === 0,
@@ -249,39 +261,39 @@ async function main() {
       );
     }
 
-    const noToken = await a.sessionReq(undefined, { origin: ALLOWED_ORIGIN });
+    const noToken = await a.sessionReq(undefined, { origin: ALLOWED_ORIGIN, ip: IP1 });
     check("/session without a token returns 4xx", noToken.status >= 400 && noToken.status < 500, `got ${noToken.status}`);
 
     // Turnstile passed and caps have minutes left, but no OpenAI key is set:
     // the request must get past both checks and fail cleanly at the mint,
     // with no secret and no mint log line.
-    const noKey = await a.sessionReq(DUMMY_TOKEN, { origin: ALLOWED_ORIGIN });
+    const noKey = await a.sessionReq(DUMMY_TOKEN, { origin: ALLOWED_ORIGIN, ip: IP2 });
     check(
       "/session with a passing token and no OpenAI key returns 502 (past Turnstile and caps)",
       noKey.status === 502,
       `got ${noKey.status} ${JSON.stringify(noKey.body)}`
     );
 
-    const u1 = await a.usageReq(6);
+    const u1 = await a.usageReq(6, { ip: IP1 });
     check(
       "/usage adds minutes to the per-IP daily counter",
       u1.status === 200 && u1.body.minutes_used_today === 6 && u1.body.minutes_remaining_today === 4,
       JSON.stringify(u1.body)
     );
-    const u2 = await a.usageReq(4);
+    const u2 = await a.usageReq(4, { ip: IP1 });
     check(
       "/usage accumulates the daily counter to the 10-minute cap",
       u2.status === 200 && u2.body.minutes_used_today === 10 && u2.body.minutes_remaining_today === 0,
       JSON.stringify(u2.body)
     );
-    const u3 = await a.usageReq(1);
+    const u3 = await a.usageReq(1, { ip: IP1 });
     check(
       "/usage still records minutes after the cap",
       u3.status === 200 && u3.body.minutes_used_today === 11,
       JSON.stringify(u3.body)
     );
 
-    const overCap = await a.sessionReq(DUMMY_TOKEN, { origin: ALLOWED_ORIGIN });
+    const overCap = await a.sessionReq(DUMMY_TOKEN, { origin: ALLOWED_ORIGIN, ip: IP1 });
     check(
       "/session returns 429 once the visitor reached 10 minutes today",
       overCap.status === 429,
@@ -293,11 +305,19 @@ async function main() {
       JSON.stringify(overCap.body)
     );
 
+    // The other visitor is independent: IP1's daily cap must NOT 429 IP2.
+    const isolated = await a.usageReq(0, { ip: IP2 });
+    check(
+      "per-IP isolation: the daily cap is per-IP, not global (fresh IP still has minutes)",
+      isolated.status === 200 && isolated.body.minutes_used_today === 0 && isolated.body.minutes_remaining_today === 10,
+      JSON.stringify(isolated.body)
+    );
+
     check(
       "/session from the allowed origin gets the allow-origin header",
       overCap.headers.get("access-control-allow-origin") === ALLOWED_ORIGIN
     );
-    const other = await a.sessionReq(DUMMY_TOKEN, { origin: "https://evil.example" });
+    const other = await a.sessionReq(DUMMY_TOKEN, { origin: "https://evil.example", ip: IP1 });
     check(
       "/session from another origin gets no allow-origin header",
       other.headers.get("access-control-allow-origin") === null

@@ -58,6 +58,15 @@ function monthlyBudget(env) {
   return Number.isFinite(n) && n > 0 ? n : DEFAULT_MONTHLY_BUDGET;
 }
 
+// The visitor's IP. Cloudflare's edge sets the CF-Connecting-IP header
+// authoritatively, overwriting any value a client sends, so it is not
+// spoofable in production. `request.cf` carries no clientIp field in the
+// bundled @cloudflare/workers-types, so the header is the supported source.
+function clientIp(request) {
+  const ip = (request.headers.get("cf-connecting-ip") || "").trim();
+  return ip || "unknown";
+}
+
 // Never log the full IP: keep the /24 for IPv4, a short prefix otherwise.
 function ipPrefix(ip) {
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) {
@@ -109,7 +118,7 @@ async function mintClientSecret(env) {
           type: "realtime",
           model: env.REALTIME_MODEL,
           instructions: INSTRUCTIONS,
-          modalities: ["audio", "text"],
+          output_modalities: ["audio"],
           audio: { output: { voice: env.REALTIME_VOICE } },
         },
       }),
@@ -208,7 +217,7 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
 
-    const ip = (request.cf && request.cf.clientIp) || "unknown";
+    const ip = clientIp(request);
     let body = {};
     try {
       body = await request.json();

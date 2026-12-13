@@ -70,6 +70,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
 .voice-copy{display:inline-flex;align-items:center;background:transparent;color:var(--muted);border:1px solid var(--line);padding:.55rem 1rem;text-decoration:none;font-weight:700;cursor:pointer}
 .voice-copy:hover{color:var(--ink);border-color:var(--muted)}
 .voice-error{color:#ff9d9d;max-width:44ch;margin-top:.9rem}
+.voice-turnstile{margin-top:1rem;min-height:65px}
 .voice-transcript{max-height:22rem;overflow-y:auto;background:#111612;border:1px solid var(--line);padding:1rem;font:400 .95rem/1.6 system-ui,sans-serif}
 .voice-line{margin-block:.35rem}
 .voice-line strong{color:var(--accent);font-weight:700;margin-right:.4rem}
@@ -118,6 +119,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
 <button type="button" class="voice-copy" id="voice-cancel">Cancel</button>
 </div>
 </div>
+<div class="voice-turnstile" id="voice-turnstile" role="group" aria-label="Security check" hidden></div>
 <p class="voice-status-row"><span class="voice-status" id="voice-status" role="status" aria-live="polite">Ready. Press “Interview me” to start.</span></p>
 <div class="voice-clock" id="voice-clock" hidden>
 <span>Elapsed <strong id="voice-elapsed">0:00</strong></span>
@@ -241,22 +243,20 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
     );
     els.transcript.scrollTop = els.transcript.scrollHeight;
   }
-  // Usage: whole, non-negative minute increments only — each whole minute is
-  // reported once, at the top of the next minute, and the end of the session
-  // always attempts one final report of the remaining partial minute (which
-  // may be 0). The increments never overlap, so the worker's counters see the
-  // session's whole elapsed minutes exactly once.
-  function reportUsage(minutes) {
+  // Usage: whole, non-negative minute increments only. The end rounds up the
+  // final partial minute; increments never overlap or double-count.
+  function reportUsage(minutes, keepalive) {
     if (!config || !config.worker_url) return;
     fetch(config.worker_url.replace(/\/+$/, "") + "/usage", {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ minutes: minutes }),
+      keepalive: !!keepalive,
     }).catch(function () {}); // best effort: the page keeps working
   }
   function usageWorker() {
     var m = Math.floor((Date.now() / 1000 - startedAt) / 60);
     if (m - reportedMinutes <= 0) return;
-    reportUsage(m - reportedMinutes);
+    reportUsage(m - reportedMinutes, true);
     reportedMinutes = m;
   }
   function startTimers() {
@@ -274,8 +274,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
   function finalUsage() {
     if (finalReportSent || !startedAt) return;
     finalReportSent = true;
-    var m = Math.floor((Date.now() / 1000 - startedAt) / 60);
-    reportUsage(m - reportedMinutes); // the final partial minute, 0 if none
+    var m = Math.ceil((Date.now() / 1000 - startedAt) / 60);
+    if (m - reportedMinutes > 0) reportUsage(m - reportedMinutes, true);
     reportedMinutes = m;
   }
 
@@ -300,13 +300,11 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
     return new Promise(function (resolve, reject) {
       var use = function (ts) {
         var done = false;
-        // The widget must live in the document to solve; off-screen is enough.
-        var container = document.createElement("div");
-        container.style.cssText = "position:fixed;left:-9999px;top:0;width:300px;height:65px;";
-        document.body.appendChild(container);
+        var container = $("voice-turnstile");
+        container.hidden = false;
         var cleanup = function () {
           try { if (turnstileWidgetId != null && ts.remove) ts.remove(turnstileWidgetId); } catch (e) {}
-          try { container.remove(); } catch (e) {}
+          container.hidden = true;
           turnstileWidgetId = null;
         };
         var fail = function (msg) { if (!done) { done = true; cleanup(); reject(new Error(msg)); } };

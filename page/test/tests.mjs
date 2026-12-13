@@ -337,6 +337,16 @@ async function main() {
     const pageC = await ctxC.newPage();
     await pageC.addInitScript(() => {
       window.__liveEvents = [];
+      let voiceClockOffset = 0;
+      const realNow = Date.now.bind(Date);
+      Date.now = () => realNow() + voiceClockOffset;
+      window.__advanceVoiceClock = (ms) => { voiceClockOffset += ms; };
+      window.__voiceMinuteTicks = [];
+      const realSetInterval = window.setInterval.bind(window);
+      window.setInterval = (callback, delay, ...args) => {
+        if (delay === 60000) window.__voiceMinuteTicks.push(callback);
+        return realSetInterval(callback, delay, ...args);
+      };
       const create = RTCPeerConnection.prototype.createDataChannel;
       RTCPeerConnection.prototype.createDataChannel = function (...args) {
         const channel = create.apply(this, args);
@@ -507,6 +517,7 @@ async function main() {
 
     // End the session: usage is reported, timers clear, the peer closes.
     const usageBefore = relay.usageBodies.length;
+    await pageC.evaluate(() => window.__advanceVoiceClock(30000));
     await pageC.locator("#voice-end").press("Enter");
     await waitFor(async () => (await pageC.locator("#voice-status").getAttribute("data-state")) === "ended",
       10000, "the ended state");
@@ -526,12 +537,37 @@ async function main() {
       JSON.stringify(phaseBodies));
     const sum = phaseBodies.reduce((a, u) => a + (u.minutes || 0), 0);
     const elapsedMs = Date.now() - sessionStartMs;
-    // Whole-minute increments only, and the sum must not exceed the
-    // session's elapsed time: repeated reports would double count.
-    check("live: reported minutes stay within the session's elapsed whole minutes (no double count)",
-      sum >= 0 && sum <= Math.max(1, Math.ceil(elapsedMs / 60000)),
+    check("live: a sub-minute session charges one final partial minute",
+      sum === 1,
       `sum=${sum} elapsed=${Math.floor(elapsedMs / 1000)}s`);
     await pageC.screenshot({ path: join(shotsDir, "07-ended-live.png") });
+
+    // Start another real session and advance only the browser's clock to
+    // exercise the one-minute report plus final partial minute boundary.
+    const secondUsageBefore = relay.usageBodies.length;
+    const secondMintOffset = relay.sessionResponses.length;
+    await pageC.locator("#voice-start").click();
+    await pageC.locator("#voice-consent").click();
+    await waitFor(async () => ["listening", "speaking"].includes(
+      await pageC.locator("#voice-status").getAttribute("data-state")), 45000, "second real session.started");
+    await waitFor(async () => relay.sessionResponses.slice(secondMintOffset).some((s) => s.status === 201),
+      10000, "second real Worker session");
+    const minuteTickCount = await pageC.evaluate(() => window.__voiceMinuteTicks.length);
+    await pageC.evaluate(() => {
+      window.__advanceVoiceClock(61000);
+      window.__voiceMinuteTicks[window.__voiceMinuteTicks.length - 1]();
+    });
+    await waitFor(async () => relay.usageBodies.length > secondUsageBefore, 10000,
+      "the just-over-one-minute usage increment");
+    await pageC.goto(`https://127.0.0.1:${relayPortC}/`, { waitUntil: "domcontentloaded" });
+    await waitFor(async () => relay.usageBodies.length > secondUsageBefore + 1, 10000,
+      "the page-exit keepalive usage increment to reach the Worker");
+    const secondBodies = relay.usageBodies.slice(secondUsageBefore).map((b) => JSON.parse(b));
+    const secondSum = secondBodies.reduce((total, usage) => total + usage.minutes, 0);
+    check("live: just over one minute reports one whole minute and one final partial minute",
+      secondSum === 2 && secondBodies.length === 2, JSON.stringify(secondBodies));
+    check("live: page exit delivers the final usage increment to the Worker",
+      relay.usageBodies.length > secondUsageBefore + 1 && minuteTickCount > 0);
 
     // No console errors across the whole live flow (a minted-but-idle
     // session may still emit harmless events, so only hard errors count).

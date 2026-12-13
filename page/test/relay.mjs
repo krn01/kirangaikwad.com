@@ -56,7 +56,6 @@ export async function startRelay(port, { forwardTo, configWorkerUrl, configTurns
           origin: "https://kirangaikwad.com",
           "cf-connecting-ip": "198.51.100.24",
         };
-        if (url.pathname === "/usage") relay.usageBodies.push(body);
         if (!workerBase) {
           res.writeHead(502, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: "relay: no worker configured" }));
@@ -71,6 +70,7 @@ export async function startRelay(port, { forwardTo, configWorkerUrl, configTurns
           return;
         }
         const text = await upstream.text();
+        if (url.pathname === "/usage") relay.usageBodies.push(body);
         if (url.pathname === "/session") relay.sessionResponses.push({ status: upstream.status, body: text });
         res.writeHead(upstream.status, {
           "content-type": upstream.headers.get("content-type") || "application/json",

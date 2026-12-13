@@ -39,10 +39,36 @@ const ALLOWED_ORIGIN = "https://kirangaikwad.com";
 const TEST_INSTRUCTIONS = readFileSync(join(here, "instructions.md"), "utf8").trim();
 
 const running = [];
+
+// Signal the whole process group, not just the direct child: `npx wrangler`
+// spawns the real CLI, which spawns workerd. Falls back to the child when the
+// group is gone (ESRCH) or was never created.
+function killGroup(child, signal) {
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {}
+  }
+}
+
+function killAll() {
+  for (const w of running) killGroup(w.child, "SIGKILL");
+}
+
 function notRun(reason) {
   console.error(`NOT RUN: ${reason}`);
-  for (const w of running) w.child.kill("SIGKILL");
+  killAll();
   process.exit(75);
+}
+
+// An interrupted or terminated run must not leave servers behind either.
+for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+  process.on(sig, () => {
+    killAll();
+    process.exit(75);
+  });
 }
 
 function pickPort() {
@@ -90,6 +116,12 @@ function startWrangler(port, turnstileSecret, openaiKey) {
       cwd: workerDir,
       env,
       stdio: ["ignore", "pipe", "pipe"],
+      // Its own process group. `npx wrangler` spawns the real CLI, which spawns
+      // two workerd runtimes; signalling the direct child leaves all three
+      // alive. Observed 2026-12-12: about 180 orphaned wrangler/workerd
+      // processes on AI90 from this suite's acceptance runs, which exhausted
+      // fs.inotify.max_user_instances and made later runs fail to start.
+      detached: true,
     }
   );
   let out = "";
@@ -130,11 +162,9 @@ function startWrangler(port, turnstileSecret, openaiKey) {
     stop: () =>
       new Promise((res) => {
         child.once("exit", res);
-        child.kill("SIGTERM");
+        killGroup(child, "SIGTERM");
         const t = setTimeout(() => {
-          try {
-            child.kill("SIGKILL");
-          } catch {}
+          killGroup(child, "SIGKILL");
           res();
         }, 5000);
         t.unref?.();

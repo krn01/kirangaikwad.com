@@ -36,5 +36,22 @@ if (text.trim().length === 0) {
 // bakes in exactly the persona text, matching what the test suite compares
 // the minted session's instructions against.
 text = text.trim();
-writeFileSync(targetPath, "export const INSTRUCTIONS = " + JSON.stringify(text) + ";\n");
+
+// The spoken greeting is seeded into each GPT-Live session as a developer
+// message so the assistant opens the conversation on its own. It is fixed
+// product copy (not operator-supplied persona), so it is baked here too.
+const greeting =
+  "Greet the caller now in English with two short sentences. Introduce yourself as " +
+  "the voice representative for Kiran Gaikwad and say you know his work from his " +
+  "public resume and site. Then invite the caller to ask a question about his work. " +
+  "After that, pause and listen. Do not answer any question yet.";
+const liveInstructions =
+  "Answer using only the public facts below. Delegate factual questions about Kiran to the configured Responses backend. If you do not know a fact, say so and suggest contacting Kiran at me@kirangaikwad.com. Never speak as Kiran.\n\n" +
+  text;
+
+writeFileSync(
+  targetPath,
+  "export const INSTRUCTIONS = " + JSON.stringify(liveInstructions) + ";\n" +
+    "export const GREETING = " + JSON.stringify(greeting) + ";\n"
+);
 console.log("build: baked " + text.length + " chars of instructions into src/instructions.generated.js");

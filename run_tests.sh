@@ -52,4 +52,24 @@ else
   echo "(no worker/ directory; nothing to run)"
 fi
 
+echo "== page"
+if [ -d page ]; then
+  # The page suite runs the checks that can run (no-worker degradation, the
+  # worker's 429 path, the UI) and reports NOT RUN (75) for the live
+  # session when it cannot exist (no OPENAI_API_KEY, no network or no
+  # browser). The test starts its own worker, so no deployed worker URL is
+  # needed.
+  if bash page/test/run_tests.sh; then
+    :
+  else
+    status=$?
+    if [ "$status" -eq 75 ]; then
+      echo "page tests NOT RUN (worker, network, browser or keys unavailable) - not a pass"
+    fi
+    exit "$status"
+  fi
+else
+  echo "(no page/ directory; nothing to run)"
+fi
+
 echo "all checks passed"

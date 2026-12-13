@@ -1,22 +1,25 @@
 // Voice interview backend for kirangaikwad.com.
 //
-// POST /session  Turnstile check -> caps -> mint an ephemeral OpenAI Realtime
-//                client secret; returns it with the remaining minutes.
+// POST /session  Turnstile check -> caps -> create a GPT-Live WebRTC session
+//                server-side (the browser's SDP offer in, the SDP answer out);
+//                returns the answer with the remaining minutes.
 // POST /usage    the page reports elapsed minutes; added to the per-IP daily
 //                and the monthly counters in Workers KV.
 //
-// Secrets (OPENAI_API_KEY, TURNSTILE_SECRET) come from Worker secrets only.
-// Logs: one line per minted session (time, IP prefix, minutes remaining).
-// No audio or transcripts are ever handled or logged.
-import { INSTRUCTIONS } from "./instructions.generated.js";
+// The browser never holds the OpenAI key: it sends its own SDP offer, and this
+// worker is the only component that calls OpenAI's Live API. Secrets
+// (OPENAI_API_KEY, TURNSTILE_SECRET) come from Worker secrets only.
+// Logs: one line per created session (time, IP prefix, minutes remaining).
+// No audio, SDP or transcripts are ever handled or logged.
+import { INSTRUCTIONS, GREETING } from "./instructions.generated.js";
 
 const ALLOWED_ORIGIN = "https://kirangaikwad.com";
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
-const OPENAI_CLIENT_SECRETS_URL = "https://api.openai.com/v1/realtime/client_secrets";
+const OPENAI_LIVE_SESSIONS_URL = "https://api.openai.com/v1/live/sessions";
 
 const DAILY_MINUTE_CAP = 10; // conversation minutes per IP per UTC day
 const SESSION_MINUTE_LIMIT = 10; // per-session limit, at most 10
-const CLIENT_SECRET_TTL_SECONDS = 600; // ephemeral secret expires within 10 minutes
+const MAX_SDP_OFFER_BYTES = 64 * 1024; // the doc's example caps the offer here
 const DEFAULT_MONTHLY_BUDGET = 300;
 
 function json(status, body, extraHeaders = {}) {
@@ -103,34 +106,67 @@ async function verifyTurnstile(env, token, ip) {
   return { ok: true };
 }
 
-async function mintClientSecret(env) {
+// The browser-created SDP offer. It must be a non-empty string of a sane size
+// before any session is created.
+function validSdpOffer(body) {
+  const sdp = body && body.sdp;
+  if (typeof sdp !== "string" || sdp.trim().length === 0) return false;
+  if (sdp.length > MAX_SDP_OFFER_BYTES) return false;
+  return /^v=0\r?\n/.test(sdp) && /^m=audio /m.test(sdp) &&
+    /^a=ice-ufrag:/m.test(sdp) && /^a=ice-pwd:/m.test(sdp) &&
+    /^a=fingerprint:/m.test(sdp) && /^a=setup:actpass/m.test(sdp);
+}
+
+// Create the GPT-Live WebRTC session server-side. The worker is the only
+// component that holds OPENAI_API_KEY; it sends the browser's offer plus the
+// session configuration and returns the SDP answer for the browser to apply.
+async function createLiveSession(env, sdp) {
+  const body = {
+    session: {
+      model: env.LIVE_MODEL,
+      instructions: INSTRUCTIONS,
+      audio: { output: { voice: env.LIVE_VOICE } },
+      delegation: {
+        type: "responses",
+        responses: { model: "gpt-5.6-terra", instructions: INSTRUCTIONS },
+      },
+      // A developer message seeds the greeting so the assistant opens the
+      // conversation on its own, once the session has started.
+      input: [
+        {
+          type: "message",
+          role: "developer",
+          content: [{ type: "input_text", text: GREETING }],
+        },
+      ],
+    },
+    transport: { type: "webrtc", sdp },
+  };
   let resp;
   try {
-    resp = await fetch(OPENAI_CLIENT_SECRETS_URL, {
+    resp = await fetch(OPENAI_LIVE_SESSIONS_URL, {
       method: "POST",
       headers: {
         authorization: `Bearer ${env.OPENAI_API_KEY}`,
         "content-type": "application/json",
       },
-      body: JSON.stringify({
-        expires_after: { anchor: "created_at", seconds: CLIENT_SECRET_TTL_SECONDS },
-        session: {
-          type: "realtime",
-          model: env.REALTIME_MODEL,
-          instructions: INSTRUCTIONS,
-          output_modalities: ["audio"],
-          audio: { output: { voice: env.REALTIME_VOICE } },
-        },
-      }),
+      body: JSON.stringify(body),
     });
   } catch {
     return { ok: false, status: 0 };
   }
   const data = await resp.json().catch(() => null);
-  if (!resp.ok || !data || typeof data.value !== "string" || !data.session) {
+  if (
+    !resp.ok ||
+    !data ||
+    !data.session ||
+    typeof data.session.id !== "string" ||
+    !data.transport ||
+    typeof data.transport.sdp !== "string"
+  ) {
     return { ok: false, status: resp.status };
   }
-  return { ok: true, value: data.value, expiresAt: data.expires_at, session: data.session };
+  return { ok: true, sessionId: data.session.id, answerSdp: data.transport.sdp };
 }
 
 async function handleSession(env, ip, body, cors) {
@@ -140,6 +176,11 @@ async function handleSession(env, ip, body, cors) {
   if (!turnstile.ok) {
     return json(403, { error: "The Turnstile check did not pass. Please try again." }, cors);
   }
+
+  if (!validSdpOffer(body)) {
+    return json(400, { error: "An SDP offer is required to start a voice session." }, cors);
+  }
+  const sdp = body.sdp;
 
   const budget = monthlyBudget(env);
   const monthlyUsed = await counter(env, `month:${utcMonth(now)}`);
@@ -156,9 +197,9 @@ async function handleSession(env, ip, body, cors) {
     }, cors);
   }
 
-  const mint = await mintClientSecret(env);
-  if (!mint.ok) {
-    console.log(`session mint failed at ${utcStamp(now)} ip=${ipPrefix(ip)} upstream_status=${mint.status}`);
+  const live = await createLiveSession(env, sdp);
+  if (!live.ok) {
+    console.log(`session create failed at ${utcStamp(now)} ip=${ipPrefix(ip)} upstream_status=${live.status}`);
     return json(502, {
       error: "Could not start a voice session right now. Please try again.",
     }, cors);
@@ -169,13 +210,12 @@ async function handleSession(env, ip, body, cors) {
   const minuteLimit = Math.min(SESSION_MINUTE_LIMIT, remainingMonthly, remainingDaily);
 
   console.log(
-    `session minted at ${utcStamp(now)} ip=${ipPrefix(ip)} minutes_remaining=${remainingMonthly}`
+    `session created at ${utcStamp(now)} ip=${ipPrefix(ip)} minutes_remaining=${remainingMonthly}`
   );
 
-  return json(200, {
-    client_secret: mint.value,
-    expires_at: mint.expiresAt,
-    session: mint.session,
+  return json(201, {
+    session_id: live.sessionId,
+    sdp: live.answerSdp,
     minute_limit: minuteLimit,
     minutes_remaining: remainingMonthly,
     minutes_remaining_today: remainingDaily,

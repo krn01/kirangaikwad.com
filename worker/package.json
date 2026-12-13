@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Voice interview backend: mints OpenAI Realtime session tokens behind Turnstile with per-visitor and monthly minute caps",
+  "description": "Voice interview backend: creates GPT-Live WebRTC sessions server-side behind Turnstile with per-visitor and monthly minute caps",
   "scripts": {
     "build": "node scripts/build.js",
     "deploy": "npm run build && wrangler deploy",

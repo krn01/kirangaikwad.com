@@ -12,10 +12,11 @@
 <style>
 :root{color-scheme:dark;--ink:#f1f4e9;--muted:#b3bdb1;--accent:#d1f878;--line:#39443a;--page:#111612}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--page);color:var(--ink);font:1rem/1.65 system-ui,sans-serif}
 a{color:inherit;text-underline-offset:.26em}
-a:focus-visible{outline:2px solid var(--accent);outline-offset:5px}
+a:focus-visible,button:focus-visible,.voice-transcript:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .wrap{width:min(1120px,calc(100% - 3rem));margin-inline:auto}
 header{border-bottom:1px solid var(--line)}
 nav{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding-block:1.25rem}
@@ -55,6 +56,25 @@ footer{border-top:1px solid var(--line);padding-block:1.5rem;color:var(--muted)}
 footer .wrap{display:flex;justify-content:space-between;gap:1rem}
 .social{display:flex;gap:1.5rem}
 @media(max-width:730px){.projects article,.projects article.pair{grid-column:auto;grid-row:auto}.hero,.projects,.about{grid-template-columns:1fr}.visual{aspect-ratio:1.65}.about{gap:0}}
+.voice p{color:var(--muted);margin-top:.8rem}
+.voice-grid{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(1.5rem,4vw,3rem);align-items:start}
+.voice-disclosure{background:#18201a;border:1px solid var(--line);padding:clamp(1rem,2vw,1.4rem);margin-top:1.2rem}
+.voice-disclosure strong{color:var(--ink)}
+.voice-disclosure p{margin-top:.6rem}
+.voice-status-row{margin-top:1.2rem}
+.voice-status{font:500 .875rem/1.4 ui-monospace,monospace;min-height:1.4em}
+.voice-clock{display:flex;gap:.6rem;align-items:baseline;font:500 .875rem/1.4 ui-monospace,monospace;color:var(--muted);margin-top:.3rem}
+.voice-clock strong{color:var(--ink);font-weight:700}
+.voice-actions{display:flex;gap:.75rem;flex-wrap:wrap;margin-top:1.4rem}
+.voice-actions .button{margin-top:0;cursor:pointer}
+.voice-copy{display:inline-flex;align-items:center;background:transparent;color:var(--muted);border:1px solid var(--line);padding:.55rem 1rem;text-decoration:none;font-weight:700;cursor:pointer}
+.voice-copy:hover{color:var(--ink);border-color:var(--muted)}
+.voice-error{color:#ff9d9d;max-width:44ch;margin-top:.9rem}
+.voice-transcript{max-height:22rem;overflow-y:auto;background:#111612;border:1px solid var(--line);padding:1rem;font:400 .95rem/1.6 system-ui,sans-serif}
+.voice-line{margin-block:.35rem}
+.voice-line strong{color:var(--accent);font-weight:700;margin-right:.4rem}
+.voice-line p{color:var(--muted);margin-top:0;overflow-wrap:break-word}
+@media(max-width:730px){.voice-grid{grid-template-columns:1fr}}
 @media(max-width:370px){.wrap{width:calc(100% - 2rem)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 </style>
@@ -83,6 +103,39 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
 <article><span class="tag">Autonomous flight</span><h3>Autonomous navigation in dynamic environments</h3><p>Developing a drone that can navigate dynamic environments without GPS. It uses onboard cameras and inertial sensors to estimate its position, replan as obstacles move, and return home autonomously.</p></article>
 </div>
 </section>
+<section class="voice" id="interview" aria-labelledby="interview-title">
+<h2 id="interview-title">Interview me</h2>
+<div class="voice-grid">
+<div>
+<p>Ask the voice assistant anything about my work — it answers from my public resume and this site, and says so when it does not know.</p>
+<button type="button" class="button" id="voice-start">Interview me</button>
+<p class="voice-mailto">No microphone, or this browser does not support WebRTC? <a href="mailto:me@kirangaikwad.com?subject=Voice%20interview%20follow-up">Email me instead</a>.</p>
+<div class="voice-disclosure" id="voice-disclosure" hidden>
+<strong>Before we start:</strong> your voice is sent to OpenAI to produce the answers. This site does not store audio or transcripts; they live only in this tab. The Worker tracks usage counters in minutes.
+<p>Your browser will ask for microphone access.</p>
+<div class="voice-actions">
+<button type="button" class="button" id="voice-consent">Start with microphone</button>
+<button type="button" class="voice-copy" id="voice-cancel">Cancel</button>
+</div>
+</div>
+<p class="voice-status-row"><span class="voice-status" id="voice-status" role="status" aria-live="polite">Ready. Press “Interview me” to start.</span></p>
+<div class="voice-clock" id="voice-clock" hidden>
+<span>Elapsed <strong id="voice-elapsed">0:00</strong></span>
+<span>·</span>
+    <span><strong id="voice-remaining">–</strong> remaining</span>
+</div>
+<p class="voice-error" id="voice-error" hidden role="alert"></p>
+<div class="voice-actions" id="voice-end-actions" hidden>
+<button type="button" class="button" id="voice-end">End interview</button>
+<button type="button" class="voice-copy" id="voice-copy">Copy transcript</button>
+</div>
+</div>
+<div>
+<h3>Transcript</h3>
+<div class="voice-transcript" id="voice-transcript" role="log" aria-live="polite" aria-relevant="additions text" aria-label="Interview transcript" tabindex="0"><p id="voice-transcript-empty">Nothing yet — the transcript of both sides of the conversation appears here.</p></div>
+</div>
+</div>
+</section>
 <section class="about" id="about" aria-labelledby="about-title">
 <h2 id="about-title">About me</h2>
 <div><p>I’m a software engineer with 15+ years of experience. I build products for IT operations and business process automation.</p>
@@ -90,5 +143,408 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
 </section>
 </main>
 <footer><div class="wrap"><span class="social"><a href="https://www.linkedin.com/in/kirangaikwaddotcom/" target="_blank" rel="noopener noreferrer">LinkedIn</a><a href="https://github.com/krn01" target="_blank" rel="noopener noreferrer">GitHub</a></span><a href="#top">Back to top</a></div></footer>
+<script>
+// Voice interview: one native-audio WebRTC session to GPT-Live.
+// voice/config.json is the only public configuration; no key ever ships here.
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var els = {
+    start: $("voice-start"), consent: $("voice-consent"), cancel: $("voice-cancel"),
+    end: $("voice-end"), copy: $("voice-copy"), disclosure: $("voice-disclosure"),
+    status: $("voice-status"), clock: $("voice-clock"), elapsed: $("voice-elapsed"),
+    remaining: $("voice-remaining"), error: $("voice-error"),
+    endActions: $("voice-end-actions"), transcript: $("voice-transcript"),
+    transcriptEmpty: $("voice-transcript-empty"),
+  };
+
+  var TURNSTILE_API = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+
+  var state = "idle"; // idle | connecting | listening | speaking | ended | error
+  var config = null;
+  var pc = null, dc = null, audioEl = null;
+  var minuteLimit = 10, startedAt = 0, reportedMinutes = 0, finalReportSent = false;
+  var tickTimer = null, minuteTimer = null, assistantSpeakingTimer = null;
+  var turnstileWidgetId = null, turnstileLoading = null;
+  var assistantLine = null, callerLine = null, lastError = "";
+
+  var webrtcOk = typeof window.RTCPeerConnection === "function" &&
+    !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function";
+
+  function setStatus(text) { els.status.textContent = text; }
+  function fmt(s) {
+    s = Math.max(0, Math.floor(s));
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+  function renderClock() {
+    if (!startedAt) return;
+    var secs = Math.floor(Date.now() / 1000) - startedAt;
+    els.elapsed.textContent = fmt(secs);
+    els.remaining.textContent = fmt(Math.max(0, minuteLimit * 60 - secs));
+    if (secs >= minuteLimit * 60) endSession("Time is up — the interview ended at its limit.");
+  }
+
+  function setState(next) {
+    state = next;
+    els.status.setAttribute("data-state", next);
+    if (pc) els.status.setAttribute("data-ice", pc.connectionState || "");
+    var clockVisible = (next === "listening" || next === "speaking");
+    els.clock.hidden = !clockVisible;
+    els.endActions.hidden = !(clockVisible || next === "ended");
+    els.end.hidden = !clockVisible;
+    els.copy.hidden = !(clockVisible || next === "ended");
+    els.start.hidden = !(next === "idle" || next === "ended" || next === "error");
+    if (next === "listening") setStatus("Listening. Speak naturally — the assistant answers aloud.");
+    else if (next === "speaking") setStatus("Speaking. The assistant is answering.");
+    else if (next === "ended") setStatus("Interview ended. The transcript stays on this page.");
+  }
+
+  function showError(message) {
+    finalUsage();
+    stopTimers();
+    closeSession();
+    lastError = message;
+    els.error.textContent = message;
+    els.error.hidden = false;
+    setStatus(message);
+    setState("error");
+  }
+
+  // Transcript: one paragraph per utterance, both sides, for screen readers.
+  function addLine(role, text) {
+    if (text == null) return;
+    if (els.transcriptEmpty) els.transcriptEmpty.remove();
+    var line = document.createElement("p");
+    line.className = "voice-line";
+    var who = document.createElement("strong");
+    who.textContent = role;
+    var body = document.createElement("span");
+    body.textContent = text;
+    line.append(who, body);
+    els.transcript.appendChild(line);
+    els.transcript.scrollTop = els.transcript.scrollHeight;
+    return line;
+  }
+  function addTranscriptDelta(role, delta, startMs, endMs) {
+    if (!delta) return;
+    var current = role === "You" ? callerLine : assistantLine;
+    if (!current) current = addLine(role, "");
+    current.querySelector("span").textContent += delta;
+    if (role === "You") callerLine = current;
+    else assistantLine = current;
+    if (Number.isFinite(startMs)) current.dataset.startMs = String(
+      Math.min(Number(current.dataset.startMs || startMs), startMs)
+    );
+    if (Number.isFinite(endMs)) current.dataset.endMs = String(
+      Math.max(Number(current.dataset.endMs || endMs), endMs)
+    );
+    els.transcript.scrollTop = els.transcript.scrollHeight;
+  }
+  // Usage: whole, non-negative minute increments only — each whole minute is
+  // reported once, at the top of the next minute, and the end of the session
+  // always attempts one final report of the remaining partial minute (which
+  // may be 0). The increments never overlap, so the worker's counters see the
+  // session's whole elapsed minutes exactly once.
+  function reportUsage(minutes) {
+    if (!config || !config.worker_url) return;
+    fetch(config.worker_url.replace(/\/+$/, "") + "/usage", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ minutes: minutes }),
+    }).catch(function () {}); // best effort: the page keeps working
+  }
+  function usageWorker() {
+    var m = Math.floor((Date.now() / 1000 - startedAt) / 60);
+    if (m - reportedMinutes <= 0) return;
+    reportUsage(m - reportedMinutes);
+    reportedMinutes = m;
+  }
+  function startTimers() {
+    tickTimer = setInterval(renderClock, 1000);
+    minuteTimer = setInterval(usageWorker, 60000);
+    renderClock();
+  }
+  function stopTimers() {
+    if (tickTimer) clearInterval(tickTimer);
+    if (minuteTimer) clearInterval(minuteTimer);
+    tickTimer = minuteTimer = null;
+    if (assistantSpeakingTimer) clearTimeout(assistantSpeakingTimer);
+    assistantSpeakingTimer = null;
+  }
+  function finalUsage() {
+    if (finalReportSent || !startedAt) return;
+    finalReportSent = true;
+    var m = Math.floor((Date.now() / 1000 - startedAt) / 60);
+    reportUsage(m - reportedMinutes); // the final partial minute, 0 if none
+    reportedMinutes = m;
+  }
+
+  // --- Turnstile: the one external script (decision in AGENTS.md) ---
+  function loadTurnstileScript() {
+    if (window.turnstile) return Promise.resolve(window.turnstile);
+    if (turnstileLoading) return turnstileLoading;
+    turnstileLoading = new Promise(function (resolve, reject) {
+      var s = document.createElement("script");
+      s.src = TURNSTILE_API;
+      s.async = true;
+      s.onload = function () { resolve(window.turnstile); };
+      s.onerror = function () {
+        turnstileLoading = null;
+        reject(new Error("The Turnstile script did not load (no network or it is blocked)."));
+      };
+      document.head.appendChild(s);
+    });
+    return turnstileLoading;
+  }
+  function turnstileToken() {
+    return new Promise(function (resolve, reject) {
+      var use = function (ts) {
+        var done = false;
+        // The widget must live in the document to solve; off-screen is enough.
+        var container = document.createElement("div");
+        container.style.cssText = "position:fixed;left:-9999px;top:0;width:300px;height:65px;";
+        document.body.appendChild(container);
+        var cleanup = function () {
+          try { if (turnstileWidgetId != null && ts.remove) ts.remove(turnstileWidgetId); } catch (e) {}
+          try { container.remove(); } catch (e) {}
+          turnstileWidgetId = null;
+        };
+        var fail = function (msg) { if (!done) { done = true; cleanup(); reject(new Error(msg)); } };
+        turnstileWidgetId = ts.render(container, {
+          sitekey: config.turnstile_site_key,
+          callback: function (token) {
+            if (!done) { done = true; cleanup(); resolve(token); }
+          },
+          "error-callback": function () { fail("The Turnstile check did not pass. Please try again."); },
+          "timeout-callback": function () { fail("The Turnstile check timed out. Please try again."); },
+        });
+        // Safety valve: the always-pass test key resolves instantly in tests; a
+        // blocked or missing widget must not hang the flow forever.
+        setTimeout(function () { fail("Could not complete the Turnstile check. Please try again."); }, 20000);
+      };
+      if (window.turnstile) use(window.turnstile);
+      else loadTurnstileScript().then(use).catch(reject);
+    });
+  }
+
+  // --- The session ---
+  function handleServerEvent(evt) {
+    switch (evt.type) {
+      case "session.started":
+        startedAt = Math.floor(Date.now() / 1000);
+        reportedMinutes = 0;
+        finalReportSent = false;
+        startTimers();
+        setState("listening");
+        break;
+      case "session.input_transcript.delta":
+        addTranscriptDelta("You", evt.delta || "", evt.start_ms, evt.end_ms);
+        break;
+      case "session.output_transcript.delta":
+        addTranscriptDelta("Assistant", evt.delta || "", evt.start_ms, evt.end_ms);
+        if (state === "listening" || state === "speaking") {
+          setState("speaking");
+          if (assistantSpeakingTimer) clearTimeout(assistantSpeakingTimer);
+          assistantSpeakingTimer = setTimeout(function () {
+            if (state === "speaking") setState("listening");
+          }, 1200);
+        }
+        break;
+      case "error":
+        if (evt.error && evt.error.message) showError(evt.error.message);
+        break;
+    }
+  }
+  function closeSession() {
+    if (dc) { try { dc.close(); } catch (e) {} dc = null; }
+    if (pc) {
+      try {
+        pc.getSenders().forEach(function (s) { if (s.track) s.track.stop(); });
+      } catch (e) {}
+      try { pc.close(); } catch (e) {}
+      pc = null;
+    }
+    if (audioEl) {
+      try { audioEl.pause(); audioEl.srcObject = null; audioEl.remove(); } catch (e) {}
+      audioEl = null;
+    }
+  }
+  function endSession(message) {
+    finalUsage();
+    stopTimers();
+    closeSession();
+    if (turnstileWidgetId) { try { window.turnstile && window.turnstile.remove(turnstileWidgetId); } catch (e) {} turnstileWidgetId = null; }
+    setState("ended");
+    if (message) setStatus(message);
+    els.start.focus();
+  }
+
+  async function connect() {
+    setState("connecting");
+    setStatus("Starting the conversation…");
+    var stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      showError("The microphone is not available. Please allow access and try again, or use the email link instead.");
+      return;
+    }
+    try {
+      pc = new RTCPeerConnection();
+      pc.onconnectionstatechange = function () {
+        els.status.setAttribute("data-ice", pc ? pc.connectionState : "");
+        if (pc && pc.connectionState === "failed") {
+          showError("The voice connection was interrupted. Please try again, or use the email link instead.");
+        }
+      };
+      pc.ontrack = function (e) {
+        if (!audioEl) {
+          audioEl = document.createElement("audio");
+          audioEl.autoplay = true;
+          audioEl.setAttribute("aria-hidden", "true");
+          audioEl.onplaying = function () {
+            els.status.setAttribute("data-audio-playing", "true");
+            if (state === "listening") setState("speaking");
+          };
+          audioEl.onpause = function () {
+            els.status.setAttribute("data-audio-playing", "false");
+            if (state === "speaking") setState("listening");
+          };
+          document.body.appendChild(audioEl);
+      }
+      audioEl.srcObject = e.streams[0];
+      };
+      stream.getTracks().forEach(function (t) { pc.addTrack(t, stream); });
+
+      dc = pc.createDataChannel("oai-events");
+      dc.onmessage = function (e) {
+        var evt;
+        try { evt = JSON.parse(e.data); } catch (err) { return; }
+        handleServerEvent(evt);
+      };
+
+      var offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      if (pc.iceGatheringState !== "complete") {
+        await new Promise(function (resolve, reject) {
+          var timeout = setTimeout(function () { reject(new Error("Timed out gathering ICE candidates.")); }, 10000);
+          function checkIce() {
+            if (pc.iceGatheringState !== "complete") return;
+            clearTimeout(timeout);
+            pc.removeEventListener("icegatheringstatechange", checkIce);
+            resolve();
+          }
+          pc.addEventListener("icegatheringstatechange", checkIce);
+          checkIce();
+        });
+      }
+      var token = await turnstileToken();
+      var res = await fetch(config.worker_url.replace(/\/+$/, "") + "/session", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token: token, sdp: pc.localDescription.sdp }),
+      });
+      var data = null;
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok) {
+        closeSession();
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        showError((data && data.error) || "Could not start a voice session right now. Please try again.");
+        return;
+      }
+      minuteLimit = (typeof data.minute_limit === "number" && data.minute_limit > 0) ? data.minute_limit : 10;
+      await pc.setRemoteDescription({ type: "answer", sdp: data.sdp });
+      setStatus("Connecting to the assistant…");
+    } catch (e) {
+      closeSession();
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      showError("Could not start a voice session right now. Please try again.");
+    }
+  }
+
+  function copyTranscript() {
+    var text = els.transcript.textContent.replace(/\s+/g, " ").trim();
+    var done = function (ok) {
+      var b = els.copy;
+      var old = b.textContent;
+      b.textContent = ok ? "Copied" : "Copy failed";
+      setTimeout(function () { b.textContent = old; }, 1600);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      try {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        done(document.execCommand("copy"));
+        ta.remove();
+      } catch (e) { done(false); }
+    }
+  }
+
+  setState("idle");
+
+  els.start.addEventListener("click", function () {
+    if (!webrtcOk) {
+      lastError = "";
+      els.error.hidden = true;
+      showError("This browser does not support WebRTC or microphone access. Please use the email link instead.");
+      return;
+    }
+    if (!config || !config.worker_url) {
+      lastError = "";
+      els.error.hidden = true;
+      showError("Voice interview is not configured yet. Please email me instead.");
+      return;
+    }
+    lastError = "";
+    els.error.hidden = true;
+    lastError = "awaiting_consent";
+    els.disclosure.hidden = false;
+    setStatus("Read the disclosure, then choose to start.");
+    els.consent.focus();
+  });
+  els.consent.addEventListener("click", function () {
+    els.disclosure.hidden = true;
+    connect();
+  });
+  els.cancel.addEventListener("click", function () {
+    lastError = "";
+    els.disclosure.hidden = true;
+    setStatus("Cancelled. Press “Interview me” to start.");
+    els.start.focus();
+  });
+  els.end.addEventListener("click", function () { endSession(); });
+  els.copy.addEventListener("click", copyTranscript);
+  window.addEventListener("pagehide", function () {
+    finalUsage();
+    closeSession();
+    stopTimers();
+  });
+
+  fetch("voice/config.json", { cache: "no-store" })
+    .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(function (cfg) {
+      config = cfg;
+      els.start.dataset.config = "ready";
+      if (!cfg.worker_url || !webrtcOk) {
+        // No worker configured, or no WebRTC/microphone support: the card
+        // degrades to the mailto link.
+        els.start.disabled = true;
+        els.start.textContent = "Interview unavailable";
+        setStatus("Voice interview is not set up yet. The email link above reaches me directly.");
+      }
+    })
+    .catch(function (e) {
+      els.start.dataset.config = "ready";
+      els.start.disabled = true;
+      els.start.textContent = "Interview unavailable";
+      setStatus("Voice interview is not set up yet. The email link above reaches me directly.");
+    });
+})();
+</script>
 </body>
 </html>

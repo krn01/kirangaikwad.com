@@ -458,7 +458,7 @@ async function main() {
     const last = mintLines[mintLines.length - 1] || "";
     check(
       "the log line has the time, the IP and the minutes remaining",
-      /session minted at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z ip=\S+ minutes_remaining=\d+/.test(last),
+      /session minted at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ip=\S+ minutes_remaining=\d+/.test(last),
       last
     );
     check("the client secret is not logged", !logOut.includes(ok.body?.client_secret ?? "\u0000none\u0000"));

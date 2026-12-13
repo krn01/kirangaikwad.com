@@ -1,0 +1,15 @@
+{
+  "name": "kirangaikwad-voice-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Voice interview backend: mints OpenAI Realtime session tokens behind Turnstile with per-visitor and monthly minute caps",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "deploy": "npm run build && wrangler deploy",
+    "test": "bash test/run_tests.sh"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

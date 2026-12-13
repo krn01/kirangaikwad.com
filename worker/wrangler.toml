@@ -1,0 +1,17 @@
+name = "voice-interview"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+# Counters live in one Workers KV namespace (daily per-IP minutes + monthly total).
+# The namespace id is filled in by the operator; see README.md.
+[[kv_namespaces]]
+binding = "USAGE"
+id = "FILL_IN_KV_NAMESPACE_ID"
+
+# Non-secret configuration. Secrets (OPENAI_API_KEY, TURNSTILE_SECRET) are set
+# with `wrangler secret put` and never live in this file.
+[vars]
+REALTIME_MODEL = "gpt-realtime-1.5"
+REALTIME_VOICE = "alloy"
+MONTHLY_MINUTE_BUDGET = 300
+

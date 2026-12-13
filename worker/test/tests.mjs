@@ -54,7 +54,12 @@ function killGroup(child, signal) {
 }
 
 function killAll() {
-  for (const w of running) killGroup(w.child, "SIGKILL");
+  for (const w of running) {
+    killGroup(w.child, "SIGKILL");
+    try {
+      rmSync(w.kvDir, { recursive: true, force: true });
+    } catch {}
+  }
 }
 
 function notRun(reason) {
@@ -95,6 +100,10 @@ function writeDevVars(turnstileSecret, openaiKey) {
 
 function startWrangler(port, turnstileSecret, openaiKey) {
   writeDevVars(turnstileSecret, openaiKey);
+  // Removed when the instance stops. AI90's /tmp is a quota'd tmpfs and a test
+  // that writes there without cleaning up has taken the factory down before;
+  // 236 of these were found orphaned on 2026-12-12.
+  const kvDir = mkdtempSync(join(tmpdir(), "kiran-voice-kv-"));
   const env = { ...process.env, NO_COLOR: "1" };
   // Output is piped, not written to a file inside worker/: wrangler watches
   // the project directory, and a log file inside it would trigger an endless
@@ -110,7 +119,7 @@ function startWrangler(port, turnstileSecret, openaiKey) {
       "--ip",
       "127.0.0.1",
       "--persist-to",
-      mkdtempSync(join(tmpdir(), "kiran-voice-kv-")),
+      kvDir,
     ],
     {
       cwd: workerDir,
@@ -158,10 +167,16 @@ function startWrangler(port, turnstileSecret, openaiKey) {
     base,
     out: () => out,
     child,
+    kvDir,
     started,
     stop: () =>
       new Promise((res) => {
-        child.once("exit", res);
+        child.once("exit", () => {
+          try {
+            rmSync(kvDir, { recursive: true, force: true });
+          } catch {}
+          res();
+        });
         killGroup(child, "SIGTERM");
         const t = setTimeout(() => {
           killGroup(child, "SIGKILL");

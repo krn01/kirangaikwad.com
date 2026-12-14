@@ -515,18 +515,18 @@ async function main() {
       const count = await lines.count();
       for (let i = 0; i < count; i++) {
         const text = (await lines.nth(i).locator("span").textContent()) || "";
-        if (/correct/i.test(text) && /twenty[- ]one|21/i.test(text)) return text;
+        if (/correct/i.test(text) && /twenty[- \u2010\u2011]one|21/i.test(text)) return text;
       }
       return null;
     }, 30000, "a caller transcript");
     check("live: the spoken correction appears in caller captions",
-      /correct/i.test(callerText) && /twenty[- ]one|21/i.test(callerText), callerText);
+      /correct/i.test(callerText) && /twenty[- \u2010\u2011]one|21/i.test(callerText), callerText);
     const correctionReply = await waitFor(async () => {
       const lines = pageC.locator("#voice-transcript .voice-line", { hasText: "Assistant" });
       const count = await lines.count();
       for (let i = 0; i < count; i++) {
         const text = (await lines.nth(i).locator("span").textContent()) || "";
-        if (/twenty[- ]one|21/i.test(text)) return text;
+        if (/twenty[- \u2010\u2011]one|21/i.test(text)) return text;
       }
       return null;
     }, 30000, "the assistant to repeat the corrected number");

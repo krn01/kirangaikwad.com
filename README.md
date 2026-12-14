@@ -6,6 +6,8 @@ Source for <https://kirangaikwad.com>: a single static page served by GitHub Pag
 
 Edit `index.html`, commit, and push to `main`. GitHub Pages publishes the change within about a minute.
 
+The voice backend is maintained separately. This repository publishes only the static website and browser assets.
+
 ## Files
 
 - `index.html` is the whole site: markup and styles, with no scripts or external assets.

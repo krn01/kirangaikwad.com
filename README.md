@@ -14,3 +14,7 @@ The voice backend is maintained separately. This repository publishes only the s
 - `favicon.svg`, `favicon-32.png` and `apple-touch-icon.png` are the "KG" icon shown in browser tabs and on phone home screens: the green square and dark letters of the nav mark.
 - `CNAME` names the custom domain GitHub Pages serves.
 - `.nojekyll` tells GitHub Pages to serve the files exactly as they are.
+
+## Voice preview
+
+`voice/config.json` keeps the public interview off unless `enabled` is explicitly true. For local integration tests, set `VOICE_BACKEND_CHECKOUT` to a prepared checkout of the private backend and run `bash page/test/run_tests.sh`. The suite copies tracked Worker files into an isolated test directory. Supply a test-only OpenAI key for the real audio checks.

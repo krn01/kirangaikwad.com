@@ -21,6 +21,8 @@ import { startRelay, relay } from "./relay.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..", "..");
 const workerDir = process.env.VOICE_WORKER_DIR;
+const hostedPreviewToken = process.env.VOICE_PREVIEW_TOKEN || "";
+delete process.env.VOICE_PREVIEW_TOKEN;
 if (!workerDir) {
   console.error("NOT RUN: use page/test/run_tests.sh with VOICE_BACKEND_CHECKOUT");
   process.exit(75);
@@ -367,27 +369,32 @@ async function main() {
     await wB.stop();
 
     // ================= Phase C: the live session (real browser, worker, OpenAI) =================
-    // Self-contained: the test starts its own worker (wC) and the relay points
-    // the page's config at that local worker, so no deployed worker URL is
-    // needed. The only real dependency is OPENAI_API_KEY (the worker mints
-    // against the real OpenAI API) plus network to OpenAI and Turnstile.
-    if (!process.env.OPENAI_API_KEY) {
-      killAll();
-      console.error(
-        "NOT RUN: OPENAI_API_KEY is not set (the live session checks need the worker to mint against the real OpenAI API; the no-worker, 429 and UI checks above ran against the real runtime and the real Turnstile endpoint) - not a pass"
-      );
-      process.exit(75);
-    }
-    const wC = startWrangler(await pickPort());
-    try {
-      await wC.started;
-    } catch (e) {
-      console.error(wC.out());
-      notRun(`wrangler dev failed to start: ${e.message.split("\n")[0]}`);
+    const hostedPreview = process.env.VOICE_TEST_HOSTED_PREVIEW === "1";
+    let wC, forwardTo, forwardAuthorization;
+    if (hostedPreview) {
+      if (!/^[0-9a-f]{64}$/.test(hostedPreviewToken)) notRun("set VOICE_PREVIEW_TOKEN for the hosted browser test");
+      forwardTo = "https://kirangaikwad-voice-live-preview.kirangaikwad.workers.dev";
+      forwardAuthorization = `Bearer ${hostedPreviewToken}`;
+      const health = await fetch(forwardTo + "/health", {
+        headers: { authorization: forwardAuthorization },
+        redirect: "error",
+        signal: AbortSignal.timeout(10000),
+      }).catch(() => null);
+      if (!health?.ok) notRun("the authenticated hosted preview is unavailable or expired");
+    } else {
+      if (!process.env.OPENAI_API_KEY) notRun("OPENAI_API_KEY is not set for the local live session");
+      wC = startWrangler(await pickPort());
+      try {
+        await wC.started;
+      } catch (e) {
+        console.error(wC.out());
+        notRun(`wrangler dev failed to start: ${e.message.split("\n")[0]}`);
+      }
+      forwardTo = wC.base;
     }
     const relayPortC = await pickPort();
     const relayC = await startRelay(relayPortC, {
-      forwardTo: wC.base, configWorkerUrl: `https://127.0.0.1:${relayPortC}`,
+      forwardTo, forwardAuthorization, configWorkerUrl: `https://127.0.0.1:${relayPortC}`,
       configTurnstileSiteKey: TURNSTILE_TEST_SITE_KEY,
       certPem: cert.certPem, keyPem: cert.keyPem,
     });
@@ -640,7 +647,7 @@ async function main() {
       (await pageC.locator("#voice-transcript").getAttribute("aria-label")) === "Interview transcript");
     await ctxC.close();
     relayC.close();
-    await wC.stop();
+    if (wC) await wC.stop();
   } finally {
     for (const r of running) {
       if (r.child && r.child.exitCode === null) { try { await r.stop(); } catch {} }

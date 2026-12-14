@@ -39,7 +39,7 @@ export const relay = {
 // configWorkerUrl: the worker_url the served voice/config.json carries. The
 // two differ only for the no-worker degradation test ("" keeps the page's
 // own empty value).
-export async function startRelay(port, { forwardTo, configWorkerUrl, configTurnstileSiteKey, voiceEnabled = true, certPem, keyPem }) {
+export async function startRelay(port, { forwardTo, forwardAuthorization, configWorkerUrl, configTurnstileSiteKey, voiceEnabled = true, certPem, keyPem }) {
   const workerBase = String(forwardTo || "").replace(/\/+$/, "");
   const server = createServer({ key: keyPem, cert: certPem }, (req, res) => {
     const url = new URL(req.url, "https://127.0.0.1");
@@ -56,6 +56,7 @@ export async function startRelay(port, { forwardTo, configWorkerUrl, configTurns
           origin: "https://kirangaikwad.com",
           "cf-connecting-ip": "198.51.100.24",
         };
+        if (forwardAuthorization) headers.authorization = forwardAuthorization;
         if (!workerBase) {
           res.writeHead(502, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: "relay: no worker configured" }));
@@ -63,7 +64,9 @@ export async function startRelay(port, { forwardTo, configWorkerUrl, configTurns
         }
         let upstream;
         try {
-          upstream = await fetch(workerBase + url.pathname, { method: "POST", headers, body: body || "{}" });
+          upstream = await fetch(workerBase + url.pathname, {
+            method: "POST", headers, body: body || "{}", redirect: "error",
+          });
         } catch (e) {
           res.writeHead(502, { "content-type": "application/json" });
           res.end(JSON.stringify({ error: "relay: worker unreachable: " + e.message }));

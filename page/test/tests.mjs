@@ -23,6 +23,7 @@ const root = join(here, "..", "..");
 const workerDir = join(root, "worker");
 const TEST_IDENTITY = "198.51.100.24"; // the relay presents this as CF-Connecting-IP
 const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000BB";
+const TURNSTILE_INTERACTIVE_TEST_SITE_KEY = "3x00000000000000000000FF";
 
 const running = [];
 
@@ -299,6 +300,40 @@ async function main() {
     check("429: the mailto fallback remains available",
       (await pageB.locator("#interview a[href^='mailto:']").count()) >= 1);
     await pageB.screenshot({ path: join(shotsDir, "03-error-429.png") });
+
+    // Cloudflare's documented test key forces a real interactive Turnstile
+    // challenge, so this capture proves the visitor can see the widget before
+    // its token is sent to the Worker.
+    const interactivePort = await pickPort();
+    const interactiveRelay = await startRelay(interactivePort, {
+      forwardTo: wB.base, configWorkerUrl: `https://127.0.0.1:${interactivePort}`,
+      configTurnstileSiteKey: TURNSTILE_INTERACTIVE_TEST_SITE_KEY,
+      certPem: cert.certPem, keyPem: cert.keyPem,
+    });
+    running.push({ server: interactiveRelay });
+    const interactiveContext = await browser.newContext({
+      viewport: { width: 1280, height: 900 }, ignoreHTTPSErrors: true,
+    });
+    const interactivePage = await interactiveContext.newPage();
+    await interactivePage.goto(`https://127.0.0.1:${interactivePort}/`, { waitUntil: "domcontentloaded" });
+    await waitFor(async () =>
+      (await interactivePage.locator("#voice-start").getAttribute("data-config")) === "ready",
+      10000, "interactive challenge voice/config.json to load");
+    await interactivePage.locator("#interview").scrollIntoViewIfNeeded();
+    await interactivePage.locator("#voice-start").click();
+    await interactivePage.locator("#voice-consent").click();
+    await waitFor(async () => await interactivePage.locator("#voice-turnstile").isVisible(), 10000,
+      "the in-card Turnstile container to appear");
+    await interactivePage.locator("#interview").screenshot({ path: join(shotsDir, "04-turnstile-interactive.png") });
+    const challengeBox = await interactivePage.locator("#voice-turnstile").boundingBox();
+    check("turnstile: forced-interactive widget is visible in the page",
+      await interactivePage.locator("#voice-turnstile").isVisible() &&
+      !!challengeBox && challengeBox.width >= 300 && challengeBox.height >= 65,
+      JSON.stringify(challengeBox));
+    check("turnstile: screenshot captures the visible interactive widget",
+      existsSync(join(shotsDir, "04-turnstile-interactive.png")));
+    await interactiveContext.close();
+    interactiveRelay.close();
     await ctxB.close();
     relayB.close();
     await wB.stop();

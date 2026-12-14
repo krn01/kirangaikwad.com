@@ -300,14 +300,17 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
     return new Promise(function (resolve, reject) {
       var use = function (ts) {
         var done = false;
+        var timeout;
         var container = $("voice-turnstile");
         container.hidden = false;
         var cleanup = function () {
+          clearTimeout(timeout);
           try { if (turnstileWidgetId != null && ts.remove) ts.remove(turnstileWidgetId); } catch (e) {}
           container.hidden = true;
           turnstileWidgetId = null;
         };
         var fail = function (msg) { if (!done) { done = true; cleanup(); reject(new Error(msg)); } };
+        timeout = setTimeout(function () { fail("Could not complete the Turnstile check. Please try again."); }, 120000);
         turnstileWidgetId = ts.render(container, {
           sitekey: config.turnstile_site_key,
           callback: function (token) {
@@ -316,9 +319,6 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
           "error-callback": function () { fail("The Turnstile check did not pass. Please try again."); },
           "timeout-callback": function () { fail("The Turnstile check timed out. Please try again."); },
         });
-        // Safety valve: the always-pass test key resolves instantly in tests; a
-        // blocked or missing widget must not hang the flow forever.
-        setTimeout(function () { fail("Could not complete the Turnstile check. Please try again."); }, 20000);
       };
       if (window.turnstile) use(window.turnstile);
       else loadTurnstileScript().then(use).catch(reject);

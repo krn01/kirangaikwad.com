@@ -492,7 +492,7 @@ async function main() {
       await pageC.locator("#voice-start").isHidden() && await pageC.locator("#voice-end-actions").isVisible());
     check("live: the peer connection is established",
       established(await pageC.locator("#voice-status").getAttribute("data-ice")));
-    const sessionStartMs = Date.now(); // the session's clock starts within a second of this
+    const sessionStartMs = await pageC.evaluate(() => Date.now());
 
     // The built-in microphone plays a real speech WAV containing a correction.
     let assistantText;
@@ -664,7 +664,9 @@ async function main() {
 
     // End the session: usage is reported, timers clear, the peer closes.
     const usageBefore = relay.usageBodies.length;
-    await pageC.evaluate(() => window.__advanceVoiceClock(30000));
+    await pageC.evaluate((startMs) => {
+      window.__advanceVoiceClock(30000 - (Date.now() - startMs));
+    }, sessionStartMs);
     await pageC.locator("#voice-end").press("Enter");
     await waitFor(async () => (await pageC.locator("#voice-status").getAttribute("data-state")) === "ended",
       10000, "the ended state");
@@ -683,7 +685,7 @@ async function main() {
         Number.isInteger(u.minutes) && u.minutes >= 0),
       JSON.stringify(phaseBodies));
     const sum = phaseBodies.reduce((a, u) => a + (u.minutes || 0), 0);
-    const elapsedMs = Date.now() - sessionStartMs;
+    const elapsedMs = await pageC.evaluate((startMs) => Date.now() - startMs, sessionStartMs);
     check("live: a sub-minute session charges one final partial minute",
       sum === 1,
       `sum=${sum} elapsed=${Math.floor(elapsedMs / 1000)}s`);

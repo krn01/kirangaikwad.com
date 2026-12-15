@@ -507,7 +507,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
     els.consent.focus();
   });
   els.consent.addEventListener("click", function () {
-    if (!config || config.enabled !== true || !config.worker_url || !webrtcOk) return;
+    if (!config || !config.worker_url || !webrtcOk) return;
     els.disclosure.hidden = true;
     connect();
   });
@@ -529,7 +529,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function (cfg) {
       els.start.dataset.config = "ready";
-      if (!cfg || cfg.enabled !== true) return;
+      if (!cfg) return;
       config = cfg;
       els.panel.hidden = false;
       if (!cfg.worker_url || !webrtcOk) {

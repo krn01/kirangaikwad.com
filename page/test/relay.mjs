@@ -39,7 +39,7 @@ export const relay = {
 // configWorkerUrl: the worker_url the served voice/config.json carries. The
 // two differ only for the no-worker degradation test ("" keeps the page's
 // own empty value).
-export async function startRelay(port, { forwardTo, forwardAuthorization, configWorkerUrl, configTurnstileSiteKey, voiceEnabled = true, certPem, keyPem }) {
+export async function startRelay(port, { forwardTo, forwardAuthorization, configWorkerUrl, configTurnstileSiteKey, certPem, keyPem }) {
   const workerBase = String(forwardTo || "").replace(/\/+$/, "");
   const server = createServer({ key: keyPem, cert: certPem }, (req, res) => {
     const url = new URL(req.url, "https://127.0.0.1");
@@ -97,7 +97,6 @@ export async function startRelay(port, { forwardTo, forwardAuthorization, config
         // /usage calls land here and are forwarded to the real worker.
         const cfg = JSON.parse(data.toString("utf8"));
         cfg.worker_url = configWorkerUrl;
-        cfg.enabled = voiceEnabled;
         if (configTurnstileSiteKey) cfg.turnstile_site_key = configTurnstileSiteKey;
         data = Buffer.from(JSON.stringify(cfg, null, 2));
       }

@@ -11,7 +11,7 @@
 // Exit codes: 0 pass, 1 failure, 75 NOT RUN (worker URL, network, browser
 // or OpenAI key unavailable). run_tests.sh keeps 75 as NOT RUN, not a pass.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,7 +43,6 @@ function killAll() {
     if (r.browser) { r.browser.close().catch(() => {}); }
     if (r.kvDir) { try { rmSync(r.kvDir, { recursive: true, force: true }); } catch {} }
   }
-  try { rmSync(join(workerDir, ".dev.vars"), { force: true }); } catch {}
 }
 function notRun(reason) {
   console.error(`NOT RUN: ${reason}`);
@@ -98,19 +97,18 @@ async function waitFor(fn, ms, label) {
 const TURNSTILE_PASS_SECRET = "1x0000000000000000000000000000000AA";
 
 function startWrangler(port) {
-  // wrangler dev reads .dev.vars from the project directory (the documented
-  // local stand-in for `wrangler secret put`); plain process environment
-  // variables are not mapped onto the worker env in wrangler 4.x.
-  const lines = [`TURNSTILE_SECRET=${TURNSTILE_PASS_SECRET}`];
-  if (process.env.OPENAI_API_KEY) lines.push(`OPENAI_API_KEY=${process.env.OPENAI_API_KEY}`);
-  writeFileSync(join(workerDir, ".dev.vars"), lines.join("\n") + "\n");
   const kvDir = mkdtempSync(join(tmpdir(), "kiran-page-kv-"));
   const child = spawn("npx", [
     "wrangler", "dev", "--local", "--port", String(port), "--ip", "127.0.0.1",
-    "--persist-to", kvDir, "--var", "VOICE_ENABLED:true",
+    "--persist-to", kvDir,
   ], {
     cwd: workerDir,
-    env: { ...process.env, NO_COLOR: "1" },
+    env: {
+      ...process.env,
+      NO_COLOR: "1",
+      CLOUDFLARE_INCLUDE_PROCESS_ENV: "true",
+      TURNSTILE_SECRET: TURNSTILE_PASS_SECRET,
+    },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });
@@ -190,12 +188,20 @@ async function main() {
   // Phase C is self-contained (the relay points the page at a local worker),
   // so only the earlier phases and Phase C's own gate decide what runs here.
 
-  const shotsDir = mkdtempSync(join(tmpdir(), "kiran-page-shots-"));
-  const wavPath = join(shotsDir, "mic-input.wav");
+  const scratchDir = mkdtempSync(join(tmpdir(), "kiran-page-work-"));
+  const shotsDir = process.env.VOICE_EVIDENCE_DIR || scratchDir;
+  mkdirSync(shotsDir, { recursive: true });
+  const captureStates = async (page, name) => {
+    await page.screenshot({ path: join(shotsDir, `${name}-desktop.png`), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: join(shotsDir, `${name}-mobile.png`), fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 900 });
+  };
+  const wavPath = join(scratchDir, "mic-input.wav");
   writeTestWav(wavPath);
   let cert;
   try {
-    cert = makeCert(shotsDir);
+    cert = makeCert(scratchDir);
   } catch (e) {
     notRun(e.message);
   }
@@ -214,7 +220,7 @@ async function main() {
     const offPort = await pickPort();
     const offOrigin = `https://127.0.0.1:${offPort}`;
     const offRelay = await startRelay(offPort, {
-      forwardTo: "", configWorkerUrl: offOrigin, voiceEnabled: false,
+      forwardTo: "", configWorkerUrl: offOrigin,
       certPem: cert.certPem, keyPem: cert.keyPem,
     });
     running.push({ server: offRelay });
@@ -229,9 +235,9 @@ async function main() {
     });
     await offPage.goto(offOrigin);
     await waitFor(async () => (await offPage.locator("#voice-start").getAttribute("data-config")) === "ready",
-      10000, "disabled voice configuration to load");
-    check("voice switched off: the interview stays hidden", !(await offPage.locator("#interview").isVisible()));
-    check("voice switched off: the browser makes no voice requests", voiceTraffic.length === 0);
+      10000, "voice configuration to load");
+    check("configured interview is available without a runtime switch", await offPage.locator("#interview").isVisible());
+    check("the page makes no voice requests before consent", voiceTraffic.length === 0);
     await offContext.close();
     offRelay.close();
 
@@ -261,7 +267,7 @@ async function main() {
       await pageA.locator("#voice-end-actions").isHidden() && await pageA.locator("#voice-clock").isHidden());
     check("no-worker: the page has no console errors",
       errsA.length === 0, errsA.slice(0, 3).join(" | "));
-    await pageA.screenshot({ path: join(shotsDir, "01-idle-no-worker.png") });
+    await captureStates(pageA, "disabled-homepage");
     await ctxA.close();
 
     const ctxMobile = await browser.newContext({ viewport: { width: 390, height: 844 }, ignoreHTTPSErrors: true });
@@ -312,7 +318,7 @@ async function main() {
     await pageB.locator("#voice-start").click();
     check("429: the disclosure is presented before any consent",
       await pageB.locator("#voice-disclosure").isVisible());
-    await pageB.screenshot({ path: join(shotsDir, "02-disclosure-429.png") });
+    await captureStates(pageB, "error-flow-disclosure");
     await pageB.locator("#voice-consent").click();
     const errB = await waitFor(
       async () => (await pageB.locator("#voice-error").getAttribute("hidden")) === null
@@ -329,7 +335,7 @@ async function main() {
       !wB.out().includes("session created"));
     check("429: the mailto fallback remains available",
       (await pageB.locator("#interview a[href^='mailto:']").count()) >= 1);
-    await pageB.screenshot({ path: join(shotsDir, "03-error-429.png") });
+    await captureStates(pageB, "error");
 
     // Cloudflare's documented test key forces a real interactive Turnstile
     // challenge, so this capture proves the visitor can see the widget before
@@ -438,7 +444,7 @@ async function main() {
       10000, "voice/config.json to load");
     check("live: idle state before the click",
       (await pageC.locator("#voice-status").getAttribute("data-state")) === "idle");
-    await pageC.screenshot({ path: join(shotsDir, "03-idle-live.png") });
+    await captureStates(pageC, "enabled-idle");
 
     // Keyboard: Tab to the start button (visible focus), Enter opens the
     // disclosure, Enter again consents and starts the session.
@@ -449,9 +455,10 @@ async function main() {
     await pageC.keyboard.press("Enter");
     check("live: Enter on the start button shows the disclosure",
       await pageC.locator("#voice-disclosure").isVisible());
+    await captureStates(pageC, "disclosure");
     const mintOffset = relay.sessionResponses.length;
     await pageC.keyboard.press("Enter"); // focus was moved to the consent button
-    await pageC.screenshot({ path: join(shotsDir, "04-connecting-live.png") });
+    await captureStates(pageC, "connecting");
     check("live: focus moved to the consent button and Enter consents",
       await waitFor(async () =>
         (await pageC.locator("#voice-status").getAttribute("data-state")) !== "idle", 10000, "consent"));
@@ -549,7 +556,7 @@ async function main() {
         Number(assistant.dataset.startMs) < Number(caller.dataset.endMs)));
     }) ? true : null, 30000, "caller and assistant captions to overlap");
     check("live: caller and assistant captions overlap in session time", overlap);
-    await pageC.screenshot({ path: join(shotsDir, "05-speaking-live.png") });
+    await captureStates(pageC, "speaking");
 
     await waitFor(async () => (await pageC.locator("#voice-status").getAttribute("data-state")) === "listening",
       10000, "listening state after speech");
@@ -567,7 +574,7 @@ async function main() {
     check("live: remaining seconds are positive and bounded by the limit",
       Number.isFinite(remainingSeconds) && remainingSeconds > 0 && remainingSeconds <= (mintedBody.minute_limit || 10) * 60,
       `remaining=${remaining} limit=${mintedBody.minute_limit}`);
-    await pageC.screenshot({ path: join(shotsDir, "06-listening-live.png") });
+    await captureStates(pageC, "listening");
 
     // Copy the transcript: the button works and the clipboard carries it.
     await pageC.locator("#voice-copy").click();
@@ -610,7 +617,7 @@ async function main() {
     check("live: a sub-minute session charges one final partial minute",
       sum === 1,
       `sum=${sum} elapsed=${Math.floor(elapsedMs / 1000)}s`);
-    await pageC.screenshot({ path: join(shotsDir, "07-ended-live.png") });
+    await captureStates(pageC, "ended");
 
     // Start another real session and advance only the browser's clock to
     // exercise the one-minute report plus final partial minute boundary.
@@ -654,7 +661,6 @@ async function main() {
       if (r.server) { try { r.server.close(); } catch {} }
     }
     await browser.close().catch(() => {});
-    try { rmSync(join(workerDir, ".dev.vars"), { force: true }); } catch {}
   }
 
   // Keep the screenshots for the PR evidence; the suite reports their path.

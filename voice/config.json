@@ -1,5 +1,4 @@
 {
-  "enabled": false,
   "worker_url": "",
   "turnstile_site_key": "",
   "model": "gpt-live-1.1",

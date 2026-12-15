@@ -170,7 +170,8 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
   var minuteLimit = 10, startedAt = 0, reportedMinutes = 0, finalReportSent = false;
   var tickTimer = null, minuteTimer = null, assistantSpeakingTimer = null;
   var turnstileWidgetId = null, turnstileLoading = null;
-  var transcriptLines = Object.create(null), transcriptTurnCounter = 0, lastError = "";
+  var lastTranscriptLine = null, lastTranscriptRole = null, transcriptTurnCounter = 0, lastError = "";
+  var TRANSCRIPT_FRAGMENT_GAP_MS = 1200;
 
   var webrtcOk = typeof window.RTCPeerConnection === "function" &&
     !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function";
@@ -231,23 +232,24 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
   }
   function addTranscriptDelta(role, evt) {
     if (!evt.delta) return;
-    var itemId = evt.item_id || evt.response_id;
-    var contentIndex = Number.isInteger(evt.content_index) ? evt.content_index : 0;
-    var key = itemId ? role + ":" + itemId + ":" + contentIndex : "";
-    var current = key ? transcriptLines[key] : null;
-    if (!current) {
-      current = addLine(role, "");
-      current.dataset.turn = String(++transcriptTurnCounter);
-      if (key) transcriptLines[key] = current;
-    }
-    current.querySelector("span").textContent += evt.delta;
     var receivedAt = performance.now();
     var startMs = Number.isFinite(evt.start_ms) ? evt.start_ms : receivedAt;
-    var endMs = Number.isFinite(evt.end_ms) ? evt.end_ms : receivedAt;
+    var endMs = Number.isFinite(evt.end_ms) ? evt.end_ms : startMs;
+    var previousEnd = lastTranscriptLine ? Number(lastTranscriptLine.dataset.endMs) : NaN;
+    var gapMs = startMs - previousEnd;
+    var current = lastTranscriptLine;
+    if (!current || lastTranscriptRole !== role || !Number.isFinite(previousEnd) ||
+        gapMs < -100 || gapMs > TRANSCRIPT_FRAGMENT_GAP_MS) {
+      current = addLine(role, "");
+      current.dataset.turn = String(++transcriptTurnCounter);
+    }
+    current.querySelector("span").textContent += evt.delta;
     var currentStart = Number(current.dataset.startMs);
     var currentEnd = Number(current.dataset.endMs);
     if (!Number.isFinite(currentStart) || startMs < currentStart) current.dataset.startMs = String(startMs);
     if (!Number.isFinite(currentEnd) || endMs > currentEnd) current.dataset.endMs = String(endMs);
+    lastTranscriptLine = current;
+    lastTranscriptRole = role;
     els.transcript.scrollTop = els.transcript.scrollHeight;
   }
   // Usage: whole, non-negative minute increments only. The end rounds up the

@@ -24,7 +24,7 @@ ffmpeg_filters="$(ffmpeg -filters 2>/dev/null)" || {
   echo "NOT RUN: prepared ffmpeg cannot list its filters"
   exit 75
 }
-if ! printf '%s\n' "$ffmpeg_filters" | grep -q '[[:space:]]flite[[:space:]]'; then
+if [[ "$ffmpeg_filters" != *" flite "* ]]; then
   echo "NOT RUN: prepared ffmpeg lacks the flite voice filter for synthetic microphone audio"
   exit 75
 fi

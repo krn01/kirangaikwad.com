@@ -506,7 +506,7 @@ async function main() {
       throw error;
     }
     check("live: an assistant transcript arrived within 30 seconds", !!assistantText);
-    const greetingText = await waitFor(async () => {
+    const greetingTextPromise = waitFor(async () => {
       const lines = pageC.locator("#voice-transcript .voice-line", { hasText: "Assistant" });
       const count = await lines.count();
       for (let i = 0; i < count; i++) {
@@ -514,15 +514,18 @@ async function main() {
         if (/Kiran/i.test(text)) return text;
       }
       return null;
-    }, 30000, "the assistant greeting to introduce Kiran");
-    check("live: the greeting introduces Kiran before the caller's question",
-      /Kiran/i.test(greetingText), greetingText);
+    }, 30000, "the assistant greeting to introduce Kiran").catch(() => null);
     await waitFor(async () => (await pageC.locator("#voice-status").getAttribute("data-state")) === "speaking",
       10000, "speaking state");
     check("live: the speaking state is shown",
       (await pageC.locator("#voice-status").getAttribute("data-state")) === "speaking");
     check("live: the browser received an assistant audio track",
       await waitFor(async () => await pageC.locator("audio").count() > 0, 10000, "assistant audio element"));
+    await captureStates(pageC, "speaking");
+    const greetingText = await greetingTextPromise;
+    check("live: the greeting introduces Kiran before the caller's question",
+      typeof greetingText === "string" && /Kiran/i.test(greetingText),
+      greetingText || "no assistant transcript mentions Kiran");
     const callerText = await waitFor(async () => {
       const lines = pageC.locator("#voice-transcript .voice-line", { hasText: "You" });
       const count = await lines.count();
@@ -555,8 +558,6 @@ async function main() {
         Number(assistant.dataset.startMs) < Number(caller.dataset.endMs)));
     }) ? true : null, 30000, "caller and assistant captions to overlap");
     check("live: caller and assistant captions overlap in session time", overlap);
-    await captureStates(pageC, "speaking");
-
     await waitFor(async () => (await pageC.locator("#voice-status").getAttribute("data-state")) === "listening",
       10000, "listening state after speech");
     check("live: the listening state resumes after speech",

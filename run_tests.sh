@@ -37,4 +37,6 @@ print(f"{len(pages)} page(s) checked")
 sys.exit(1 if problems else 0)
 PY
 
+echo "static checks passed"
+bash page/test/run_tests.sh
 echo "all checks passed"

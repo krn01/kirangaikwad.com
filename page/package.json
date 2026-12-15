@@ -1,0 +1,13 @@
+{
+  "name": "kirangaikwad-page-tests",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Playwright tests for the voice-interview card in index.html: real browser, real worker, real OpenAI session",
+  "scripts": {
+    "test": "bash test/run_tests.sh"
+  },
+  "devDependencies": {
+    "playwright": "1.66.0"
+  }
+}

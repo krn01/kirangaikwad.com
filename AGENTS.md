@@ -4,6 +4,7 @@ Kiran Gaikwad's personal website: one static page served by GitHub Pages at http
 
 ## Rules
 - The page is static: no build step or dependencies for `index.html`. Keep server code, voice instructions, deployment credentials, and backend tests in the private backend repository. Browser configuration may contain the public API URL and public site keys.
+- Keep the interview UI unpublished until the Worker has passed the protected staging preview and the operator has completed the controlled production cutover. There is no runtime public voice flag; consent and Turnstile gate each interview.
 - Keep the page self-contained: no external scripts without a decision recorded in this file; fonts and images local or from a named provider.
 - Accessibility and performance are part of done: semantic HTML, alt text, no layout shift.
 - Public repository: anyone can read the source and the history. Nothing private or personal beyond what the page already shows.

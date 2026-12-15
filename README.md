@@ -38,7 +38,14 @@ Prepare the exact frontend PR head and private Worker checkout before running th
 From the exact frontend checkout, set `FRONTEND_SHA` to the full PR head SHA, `VOICE_BACKEND_CHECKOUT` to the prepared private checkout, `VOICE_BACKEND_SHA` to the exact dispatched Worker SHA, and `VOICE_EVIDENCE_DIR` to a private evidence directory. Then run:
 
 ```sh
-test "$(git rev-parse HEAD)" = "$FRONTEND_SHA"
+actual_frontend_sha="$(git rev-parse HEAD 2>/dev/null)" || {
+  echo "NOT RUN: could not resolve the checked-out frontend SHA" >&2
+  exit 75
+}
+if [ "$actual_frontend_sha" != "$FRONTEND_SHA" ]; then
+  echo "NOT RUN: frontend SHA mismatch (expected $FRONTEND_SHA, found $actual_frontend_sha)" >&2
+  exit 75
+fi
 PLAYWRIGHT_BROWSERS_PATH=/path/to/prepared/ms-playwright \
 VOICE_BACKEND_CHECKOUT=/path/to/prepared/private-backend \
 VOICE_BACKEND_SHA="$VOICE_BACKEND_SHA" \

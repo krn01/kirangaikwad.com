@@ -398,7 +398,8 @@ async function main() {
     }
     const relayPortC = await pickPort();
     const relayC = await startRelay(relayPortC, {
-      forwardTo, forwardAuthorization, configWorkerUrl: `https://127.0.0.1:${relayPortC}`,
+      forwardTo, forwardAuthorization, forwardClientIp: !hostedPreview,
+      configWorkerUrl: `https://127.0.0.1:${relayPortC}`,
       configTurnstileSiteKey: TURNSTILE_TEST_SITE_KEY,
       certPem: cert.certPem, keyPem: cert.keyPem,
     });
@@ -469,10 +470,18 @@ async function main() {
         (await pageC.locator("#voice-status").getAttribute("data-state")) !== "idle", 10000, "consent"));
 
     // The worker minted a real session (offset by the earlier phases' calls).
-    const minted = await waitFor(
-      async () => relay.sessionResponses.slice(mintOffset).find((s) => s.status === 201),
-      45000, "the worker to mint a session"
-    );
+    const minted = await waitFor(async () => {
+      const responses = relay.sessionResponses.slice(mintOffset);
+      const success = responses.find((response) => response.status === 201);
+      if (success) return success;
+      const failure = responses.find((response) => response.status !== 201);
+      if (failure) {
+        const status = Number.isInteger(failure.status) && failure.status >= 100 && failure.status <= 599
+          ? `HTTP ${failure.status}` : "an unknown HTTP status";
+        throw new Error(`worker session mint failed with ${status}`);
+      }
+      return null;
+    }, 45000, "the worker to mint a session");
     check("live: a session is minted by the real worker", !!minted);
     const mintedBody = JSON.parse(minted.body);
     check("live: the worker returned a session ID and SDP answer",

@@ -5,9 +5,9 @@
 // the worker's responses directly, so this relay serves the UNMODIFIED site
 // files (index.html, the icons, and voice/config.json with its worker_url
 // rewritten to point at the relay itself) and forwards /session and /usage to
-// the REAL worker, carrying the production Origin header and a fixed test
-// identity in CF-Connecting-IP (the header the Cloudflare edge sets
-// authoritatively, which the worker trusts). The page code and the worker are
+// the REAL worker, carrying the production Origin header and, for local
+// Wrangler only, a fixed test identity in CF-Connecting-IP. Hosted requests
+// leave that Cloudflare-owned header to the edge. The page code and worker are
 // exactly what production runs; the browser's WebRTC call to
 // GPT-Live's /v1/live/sessions API is called by the worker with its server key.
 //
@@ -39,7 +39,7 @@ export const relay = {
 // configWorkerUrl: the worker_url the served voice/config.json carries. The
 // two differ only for the no-worker degradation test ("" keeps the page's
 // own empty value).
-export async function startRelay(port, { forwardTo, forwardAuthorization, configWorkerUrl, configTurnstileSiteKey, certPem, keyPem }) {
+export async function startRelay(port, { forwardTo, forwardAuthorization, forwardClientIp = true, configWorkerUrl, configTurnstileSiteKey, certPem, keyPem }) {
   const workerBase = String(forwardTo || "").replace(/\/+$/, "");
   const server = createServer({ key: keyPem, cert: certPem }, (req, res) => {
     const url = new URL(req.url, "https://127.0.0.1");
@@ -54,8 +54,8 @@ export async function startRelay(port, { forwardTo, forwardAuthorization, config
         const headers = {
           "content-type": "application/json",
           origin: "https://kirangaikwad.com",
-          "cf-connecting-ip": "198.51.100.24",
         };
+        if (forwardClientIp) headers["cf-connecting-ip"] = "198.51.100.24";
         if (forwardAuthorization) headers.authorization = forwardAuthorization;
         if (!workerBase) {
           res.writeHead(502, { "content-type": "application/json" });

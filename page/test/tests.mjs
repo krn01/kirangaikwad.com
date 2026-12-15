@@ -547,16 +547,46 @@ async function main() {
     }, 30000, "the assistant to repeat the corrected number");
     check("live: the assistant's response reflects the spoken correction", !!correctionReply,
       correctionReply || "no response repeated twenty one");
+    const transcriptTurns = await pageC.locator("#voice-transcript .voice-line").evaluateAll((lines) =>
+      lines.map((line, index) => ({
+        index,
+        turn: line.dataset.turn,
+        speaker: line.querySelector("strong")?.textContent,
+        text: line.querySelector("span")?.textContent || "",
+        startMs: Number(line.dataset.startMs),
+        endMs: Number(line.dataset.endMs),
+      })));
+    const greetingTurn = transcriptTurns.find((turn) => turn.speaker === "Assistant" && /Kiran/i.test(turn.text));
+    const callerTurn = transcriptTurns.find((turn) => turn.speaker === "You" && /correct/i.test(turn.text) &&
+      /twenty[- \u2010\u2011]one|21/i.test(turn.text));
+    const answerTurn = transcriptTurns.find((turn) => turn.speaker === "Assistant" &&
+      /twenty[- \u2010\u2011]one|21/i.test(turn.text));
+    const uniqueTurns = transcriptTurns.length > 0 &&
+      new Set(transcriptTurns.map((turn) => turn.turn)).size === transcriptTurns.length &&
+      transcriptTurns.every((turn) => turn.turn && Number.isFinite(turn.startMs) && Number.isFinite(turn.endMs));
+    check("live: each transcript utterance has its own timed row", uniqueTurns,
+      JSON.stringify(transcriptTurns.map(({ turn, speaker, startMs, endMs }) => ({ turn, speaker, startMs, endMs }))));
+    check("live: transcript rows preserve greeting, caller, and answer chronology",
+      !!greetingTurn && !!callerTurn && !!answerTurn &&
+      greetingTurn.index < callerTurn.index && callerTurn.index < answerTurn.index,
+      JSON.stringify(transcriptTurns.map(({ speaker, text }) => ({ speaker, text }))));
     const overlap = await waitFor(async () => pageC.evaluate(() => {
       const callers = [...document.querySelectorAll("#voice-transcript .voice-line")]
         .filter((line) => line.querySelector("strong")?.textContent === "You");
       const assistants = [...document.querySelectorAll("#voice-transcript .voice-line")]
         .filter((line) => line.querySelector("strong")?.textContent === "Assistant");
-      return callers.some((caller) => assistants.some((assistant) =>
-        Number(caller.dataset.startMs) < Number(assistant.dataset.endMs) &&
-        Number(assistant.dataset.startMs) < Number(caller.dataset.endMs)));
-    }) ? true : null, 30000, "caller and assistant captions to overlap");
-    check("live: caller and assistant captions overlap in session time", overlap);
+      return callers.some((caller) => assistants.some((assistant) => {
+        const callerStart = Number(caller.dataset.startMs);
+        const callerEnd = Number(caller.dataset.endMs);
+        const assistantStart = Number(assistant.dataset.startMs);
+        const assistantEnd = Number(assistant.dataset.endMs);
+        return caller !== assistant && caller.dataset.turn !== assistant.dataset.turn &&
+          Number.isFinite(callerStart) && Number.isFinite(callerEnd) &&
+          Number.isFinite(assistantStart) && Number.isFinite(assistantEnd) &&
+          callerStart < assistantEnd && assistantStart < callerEnd;
+      }));
+    }) ? true : null, 30000, "distinct caller and assistant utterance intervals to overlap");
+    check("live: distinct caller and assistant utterance intervals overlap", overlap);
     await waitFor(async () => (await pageC.locator("#voice-status").getAttribute("data-state")) === "listening",
       10000, "listening state after speech");
     check("live: the listening state resumes after speech",

@@ -170,7 +170,7 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
   var minuteLimit = 10, startedAt = 0, reportedMinutes = 0, finalReportSent = false;
   var tickTimer = null, minuteTimer = null, assistantSpeakingTimer = null;
   var turnstileWidgetId = null, turnstileLoading = null;
-  var assistantLine = null, callerLine = null, lastError = "";
+  var transcriptLines = Object.create(null), transcriptTurnCounter = 0, lastError = "";
 
   var webrtcOk = typeof window.RTCPeerConnection === "function" &&
     !!navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === "function";
@@ -229,19 +229,25 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
     els.transcript.scrollTop = els.transcript.scrollHeight;
     return line;
   }
-  function addTranscriptDelta(role, delta, startMs, endMs) {
-    if (!delta) return;
-    var current = role === "You" ? callerLine : assistantLine;
-    if (!current) current = addLine(role, "");
-    current.querySelector("span").textContent += delta;
-    if (role === "You") callerLine = current;
-    else assistantLine = current;
-    if (Number.isFinite(startMs)) current.dataset.startMs = String(
-      Math.min(Number(current.dataset.startMs || startMs), startMs)
-    );
-    if (Number.isFinite(endMs)) current.dataset.endMs = String(
-      Math.max(Number(current.dataset.endMs || endMs), endMs)
-    );
+  function addTranscriptDelta(role, evt) {
+    if (!evt.delta) return;
+    var itemId = evt.item_id || evt.response_id;
+    var contentIndex = Number.isInteger(evt.content_index) ? evt.content_index : 0;
+    var key = itemId ? role + ":" + itemId + ":" + contentIndex : "";
+    var current = key ? transcriptLines[key] : null;
+    if (!current) {
+      current = addLine(role, "");
+      current.dataset.turn = String(++transcriptTurnCounter);
+      if (key) transcriptLines[key] = current;
+    }
+    current.querySelector("span").textContent += evt.delta;
+    var receivedAt = performance.now();
+    var startMs = Number.isFinite(evt.start_ms) ? evt.start_ms : receivedAt;
+    var endMs = Number.isFinite(evt.end_ms) ? evt.end_ms : receivedAt;
+    var currentStart = Number(current.dataset.startMs);
+    var currentEnd = Number(current.dataset.endMs);
+    if (!Number.isFinite(currentStart) || startMs < currentStart) current.dataset.startMs = String(startMs);
+    if (!Number.isFinite(currentEnd) || endMs > currentEnd) current.dataset.endMs = String(endMs);
     els.transcript.scrollTop = els.transcript.scrollHeight;
   }
   // Usage: whole, non-negative minute increments only. The end rounds up the
@@ -337,10 +343,10 @@ footer .wrap{display:flex;justify-content:space-between;gap:1rem}
         setState("listening");
         break;
       case "session.input_transcript.delta":
-        addTranscriptDelta("You", evt.delta || "", evt.start_ms, evt.end_ms);
+        addTranscriptDelta("You", evt);
         break;
       case "session.output_transcript.delta":
-        addTranscriptDelta("Assistant", evt.delta || "", evt.start_ms, evt.end_ms);
+        addTranscriptDelta("Assistant", evt);
         if (state === "listening" || state === "speaking") {
           setState("speaking");
           if (assistantSpeakingTimer) clearTimeout(assistantSpeakingTimer);

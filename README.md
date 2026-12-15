@@ -17,7 +17,7 @@ The voice backend is maintained separately. This repository publishes only the s
 
 ## Voice preview
 
-`voice/config.json` keeps `worker_url` empty and the Turnstile site key unset until the operator completes the protected preview and controlled production cutover. There is no runtime voice switch.
+`voice/config.json` contains the public production Worker URL and Turnstile site key. The operator verifies the protected preview and production Worker before publishing the page. The private backend holds the OpenAI and Turnstile secrets.
 
 The browser suite never installs packages or downloads a browser at test time. Prepare its pinned tools before the run: use Node 24, run `npm ci --prefix page` (Playwright 1.66.0 is exact-pinned in the lockfile), and restore that Playwright Chromium revision into the prepared `PLAYWRIGHT_BROWSERS_PATH` with `page/node_modules/.bin/playwright install chromium`. Prepare the private Worker checkout at the exact commit and restore its `worker/node_modules` from that checkout's lockfile. The suite checks the prepared Playwright, Chromium, Wrangler and Worker SHA; a missing or mismatched prerequisite exits 75 with `NOT RUN`.
 

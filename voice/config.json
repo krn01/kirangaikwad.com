@@ -1,6 +1,6 @@
 {
-  "worker_url": "",
-  "turnstile_site_key": "",
+  "worker_url": "https://voice-interview.kirangaikwad.workers.dev",
+  "turnstile_site_key": "0x4AAAAAAGwTVGr6cZqVgNu-",
   "model": "gpt-live-1.1",
   "voice": "alloy"
 }

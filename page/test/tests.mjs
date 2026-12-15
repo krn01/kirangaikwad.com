@@ -141,13 +141,12 @@ function startWrangler(port) {
   return rec;
 }
 
-// 1 second of a 440 Hz sine: Chromium's built-in "test" device plays this
-// file as the microphone input.
+// Chromium's built-in "test" device plays this synthetic speech as the microphone input.
 function writeTestWav(path) {
   const spokenCorrection = "Please correct that. The number is twenty one. What number did I say?";
   const result = spawnSync("ffmpeg", [
     "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
-    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono:d=5",
+    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono:d=8",
     "-f", "lavfi", "-i", `flite=text='${spokenCorrection}':voice=slt`,
     "-filter_complex", "[0:a]aresample=22050[silence];[1:a]aresample=22050[voice];[silence][voice]concat=n=2:v=0:a=1,apad=pad_dur=5[out]",
     "-map", "[out]", "-ac", "1", path,
@@ -514,7 +513,7 @@ async function main() {
         if (/Kiran/i.test(text)) return text;
       }
       return null;
-    }, 30000, "the assistant greeting to introduce Kiran").catch(() => null);
+    }, 12000, "the assistant greeting to introduce Kiran").catch(() => null);
     await waitFor(async () => (await pageC.locator("#voice-status").getAttribute("data-state")) === "speaking",
       10000, "speaking state");
     check("live: the speaking state is shown",

@@ -98,8 +98,8 @@ const TURNSTILE_PASS_SECRET = "1x0000000000000000000000000000000AA";
 
 function startWrangler(port) {
   const kvDir = mkdtempSync(join(tmpdir(), "kiran-page-kv-"));
-  const child = spawn("npx", [
-    "wrangler", "dev", "--local", "--port", String(port), "--ip", "127.0.0.1",
+  const child = spawn(join(workerDir, "node_modules", ".bin", "wrangler"), [
+    "dev", "--local", "--port", String(port), "--ip", "127.0.0.1",
     "--persist-to", kvDir,
   ], {
     cwd: workerDir,
@@ -172,9 +172,8 @@ function makeCert(shotsDir) {
 async function main() {
   const { chromium } = await import("playwright");
 
-  if (!existsSync(join(workerDir, "node_modules", "wrangler"))) {
-    const r = spawnSync("npm", ["install", "--no-fund", "--no-audit", "--loglevel=error"], { cwd: workerDir });
-    if (r.status !== 0) notRun("could not install the wrangler toolchain from the npm registry");
+  if (!existsSync(join(workerDir, "node_modules", ".bin", "wrangler"))) {
+    notRun("prepared Wrangler executable is missing from the private backend checkout");
   }
   const build = spawnSync("node", ["scripts/build.js"], { cwd: workerDir, encoding: "utf8" });
   if (build.status !== 0) notRun(`could not build the worker persona: ${(build.stderr || "").trim()}`);

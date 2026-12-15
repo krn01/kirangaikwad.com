@@ -8,6 +8,6 @@
     "test": "bash test/run_tests.sh"
   },
   "devDependencies": {
-    "playwright": "^1.57.0"
+    "playwright": "1.66.0"
   }
 }

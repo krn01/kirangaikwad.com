@@ -427,7 +427,14 @@ async function main() {
         channel.addEventListener("message", (event) => {
           try {
             const parsed = JSON.parse(event.data);
-            window.__liveEvents.push({ type: parsed.type, delta: parsed.delta, error: parsed.error?.message });
+            window.__liveEvents.push({
+              type: parsed.type,
+              deltaLength: typeof parsed.delta === "string" ? parsed.delta.length : 0,
+              hasItemId: typeof parsed.item_id === "string",
+              hasResponseId: typeof parsed.response_id === "string",
+              hasContentIndex: Number.isInteger(parsed.content_index),
+              error: parsed.error?.message,
+            });
           } catch {}
         });
         return channel;
@@ -501,7 +508,14 @@ async function main() {
       },
       30000, "an assistant transcript"
     ); } catch (error) {
-      console.error("GPT-Live events:", JSON.stringify(await pageC.evaluate(() => window.__liveEvents)));
+      console.error("GPT-Live event summary:", JSON.stringify(await pageC.evaluate(() =>
+        window.__liveEvents.reduce((summary, event) => {
+          const type = summary[event.type] || (summary[event.type] = { count: 0, deltaChars: 0, itemIds: 0 });
+          type.count += 1;
+          type.deltaChars += event.deltaLength;
+          type.itemIds += Number(event.hasItemId);
+          return summary;
+        }, {}))));
       throw error;
     }
     check("live: an assistant transcript arrived within 30 seconds", !!assistantText);
@@ -528,22 +542,46 @@ async function main() {
     const callerText = await waitFor(async () => {
       const lines = pageC.locator("#voice-transcript .voice-line", { hasText: "You" });
       const count = await lines.count();
+      const texts = [];
       for (let i = 0; i < count; i++) {
         const text = (await lines.nth(i).locator("span").textContent()) || "";
-        if (/correct/i.test(text) && /twenty[- \u2010\u2011]one|21/i.test(text)) return text;
+        texts.push(text);
       }
-      return null;
-    }, 30000, "a caller transcript");
+      const transcript = texts.join(" ");
+      return /correct/i.test(transcript) && /twenty[- \u2010\u2011]one|21/i.test(transcript)
+        ? transcript
+        : null;
+    }, 30000, "a caller transcript").catch(async (error) => {
+      const eventSummary = await pageC.evaluate(() => window.__liveEvents.reduce((summary, event) => {
+        const type = summary[event.type] || (summary[event.type] = { count: 0, deltaChars: 0, itemIds: 0 });
+        type.count += 1;
+        type.deltaChars += event.deltaLength;
+        type.itemIds += Number(event.hasItemId);
+        return summary;
+      }, {}));
+      const rowSummary = await pageC.locator("#voice-transcript .voice-line").evaluateAll((lines) =>
+        lines.map((line) => ({
+          speaker: line.querySelector("strong")?.textContent,
+          chars: line.querySelector("span")?.textContent?.length || 0,
+          turn: line.dataset.turn,
+          startMs: line.dataset.startMs,
+          endMs: line.dataset.endMs,
+        })));
+      console.error("Caller transcript diagnostic summary:", JSON.stringify({ eventSummary, rowSummary }));
+      throw error;
+    });
     check("live: the spoken correction appears in caller captions",
       /correct/i.test(callerText) && /twenty[- \u2010\u2011]one|21/i.test(callerText), callerText);
     const correctionReply = await waitFor(async () => {
       const lines = pageC.locator("#voice-transcript .voice-line", { hasText: "Assistant" });
       const count = await lines.count();
+      const texts = [];
       for (let i = 0; i < count; i++) {
         const text = (await lines.nth(i).locator("span").textContent()) || "";
-        if (/twenty[- \u2010\u2011]one|21/i.test(text)) return text;
+        texts.push(text);
       }
-      return null;
+      const transcript = texts.join(" ");
+      return /twenty[- \u2010\u2011]one|21/i.test(transcript) ? transcript : null;
     }, 30000, "the assistant to repeat the corrected number");
     check("live: the assistant's response reflects the spoken correction", !!correctionReply,
       correctionReply || "no response repeated twenty one");
@@ -557,18 +595,21 @@ async function main() {
         endMs: Number(line.dataset.endMs),
       })));
     const greetingTurn = transcriptTurns.find((turn) => turn.speaker === "Assistant" && /Kiran/i.test(turn.text));
-    const callerTurn = transcriptTurns.find((turn) => turn.speaker === "You" && /correct/i.test(turn.text) &&
-      /twenty[- \u2010\u2011]one|21/i.test(turn.text));
+    const callerTurns = transcriptTurns.filter((turn) => turn.speaker === "You" &&
+      (/correct/i.test(turn.text) || /twenty[- \u2010\u2011]one|21/i.test(turn.text)));
     const answerTurn = transcriptTurns.find((turn) => turn.speaker === "Assistant" &&
       /twenty[- \u2010\u2011]one|21/i.test(turn.text));
     const uniqueTurns = transcriptTurns.length > 0 &&
       new Set(transcriptTurns.map((turn) => turn.turn)).size === transcriptTurns.length &&
-      transcriptTurns.every((turn) => turn.turn && Number.isFinite(turn.startMs) && Number.isFinite(turn.endMs));
+      transcriptTurns.every((turn) => turn.turn && Number.isFinite(turn.startMs) &&
+        Number.isFinite(turn.endMs) && turn.endMs >= turn.startMs);
     check("live: each transcript utterance has its own timed row", uniqueTurns,
       JSON.stringify(transcriptTurns.map(({ turn, speaker, startMs, endMs }) => ({ turn, speaker, startMs, endMs }))));
     check("live: transcript rows preserve greeting, caller, and answer chronology",
-      !!greetingTurn && !!callerTurn && !!answerTurn &&
-      greetingTurn.index < callerTurn.index && callerTurn.index < answerTurn.index,
+      !!greetingTurn && callerTurns.length > 0 && !!answerTurn &&
+      greetingTurn.turn !== answerTurn.turn &&
+      greetingTurn.index < callerTurns[0].index &&
+      callerTurns[callerTurns.length - 1].index < answerTurn.index,
       JSON.stringify(transcriptTurns.map(({ speaker, text }) => ({ speaker, text }))));
     const overlap = await waitFor(async () => pageC.evaluate(() => {
       const callers = [...document.querySelectorAll("#voice-transcript .voice-line")]

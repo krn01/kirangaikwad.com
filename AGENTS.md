@@ -13,6 +13,6 @@ Kiran Gaikwad's personal website: one static page served by GitHub Pages at http
 Every issue names the check that proves it is done. `./run_tests.sh` validates the HTML (doctype, balanced tags, every local link and asset exists, no insecure or unlisted external references, CNAME). Run it before opening the PR and quote the command and its last lines in the PR; for a visual change, also quote how you checked the rendered page (a real browser, not a description). No mocks, fakes or stubs of anything the page talks to.
 
 ## Factory issue readiness
-> Operator-approved policy: no readiness-checker workflow is required. Triage may apply `ready-for-dev` when its decision is ready, requirements and observable/testable success criteria are clear, and no unresolved questions or scope decisions remain; withhold or remove it while decisions are pending. Continue normal priority labeling. This does not bypass review or merge gates.
+> Operator-approved policy: no readiness-checker workflow is required. Triage may apply `status/ready` when its decision is ready, requirements and observable/testable success criteria are clear, and no unresolved questions or scope decisions remain; apply `status/needs-decision` instead while decisions are pending. Continue normal priority labeling. This does not bypass review or merge gates.
 
 Not ready for development: content decisions that only the site owner can make (wording about the owner, which projects to show), design direction without a reference, and backend changes that belong in the private repository.

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Checks for the static site, the way the factory's acceptance station runs them (no network).
 set -euo pipefail
+case "${1:-}" in
+  "") ;;
+  --static-only) ;;
+  *) echo "usage: $0 [--static-only]" >&2; exit 2 ;;
+esac
 cd "$(dirname "${BASH_SOURCE[0]}")"
 python3 - <<'PY'
 import html.parser, os, re, sys, urllib.parse
@@ -38,5 +43,8 @@ sys.exit(1 if problems else 0)
 PY
 
 echo "static checks passed"
+if [[ "${1:-}" == --static-only ]]; then
+    exit 0
+fi
 bash page/test/run_tests.sh
 echo "all checks passed"

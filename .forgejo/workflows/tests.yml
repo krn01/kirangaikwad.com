@@ -1,0 +1,88 @@
+name: tests
+
+on:
+  push:
+    branches:
+      - '**'
+
+jobs:
+  run-tests:
+    runs-on: ai90
+    timeout-minutes: 15
+    steps:
+      - name: Check out the exact head
+        env:
+          EVENT_SHA: ${{ github.sha }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git init -q .
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader \
+            GIT_CONFIG_VALUE_0="Authorization: token $JOB_TOKEN" \
+            git fetch -q "$SERVER_URL/$REPOSITORY.git" "+$EVENT_SHA:refs/remotes/ci/head"
+          git checkout -q --detach "$EVENT_SHA"
+          test "$(git rev-parse HEAD)" = "$EVENT_SHA"
+
+      - name: Select browser checks from the website change
+        id: scope
+        env:
+          EVENT_REF: ${{ github.ref }}
+          BEFORE: ${{ github.event.before }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_REF" = "refs/heads/$DEFAULT_BRANCH" ]; then
+            base="$BEFORE"
+            test -n "$base"
+          else
+            base="refs/remotes/ci/base"
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader \
+              GIT_CONFIG_VALUE_0="Authorization: token $JOB_TOKEN" \
+              git fetch -q "$SERVER_URL/$REPOSITORY.git" "+refs/heads/$DEFAULT_BRANCH:$base"
+            base=$(git merge-base HEAD "$base")
+          fi
+          changes=$(git diff --name-only --no-renames "$base" HEAD)
+          if grep -Eq '^(page/|index\.html$|voice/config\.json$|run_tests\.sh$|\.forgejo/workflows/tests\.yml$)' <<< "$changes"; then
+            echo 'paired=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'paired=false' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Validate the static website
+        if: steps.scope.outputs.paired == 'false'
+        run: ./run_tests.sh --static-only
+
+      - name: Run static and paired voice browser checks
+        if: steps.scope.outputs.paired == 'true'
+        env:
+          SERVER_URL: ${{ github.server_url }}
+          BACKEND_TOKEN: ${{ secrets.VOICE_CI_BACKEND_READ_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.VOICE_CI_TEST_OPENAI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BACKEND_TOKEN" ] || [ -z "$OPENAI_API_KEY" ]; then
+            echo 'NOT RUN: the backend read token or the voice test credential is missing'
+            exit 75
+          fi
+          scratch=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/website-voice-ci.XXXXXX")
+          trap 'rm -rf -- "$scratch"' EXIT
+          export TMPDIR="$scratch"
+          export VOICE_BACKEND_CHECKOUT="$scratch/backend"
+          export VOICE_EVIDENCE_DIR="$scratch/evidence"
+          git init -q "$VOICE_BACKEND_CHECKOUT"
+          GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.extraHeader \
+            GIT_CONFIG_VALUE_0="Authorization: token $BACKEND_TOKEN" \
+            git -C "$VOICE_BACKEND_CHECKOUT" fetch -q "$SERVER_URL/krn01/kirangaikwad-backend.git" refs/heads/main
+          unset BACKEND_TOKEN
+          export VOICE_BACKEND_SHA
+          VOICE_BACKEND_SHA=$(git -C "$VOICE_BACKEND_CHECKOUT" rev-parse FETCH_HEAD)
+          git -C "$VOICE_BACKEND_CHECKOUT" checkout -q --detach "$VOICE_BACKEND_SHA"
+          printf 'Paired private backend commit: %s\n' "$VOICE_BACKEND_SHA"
+          env -u OPENAI_API_KEY npm --prefix page ci --prefer-offline --no-fund --no-audit
+          env -u OPENAI_API_KEY npm --prefix "$VOICE_BACKEND_CHECKOUT/worker" ci --prefer-offline --no-fund --no-audit
+          ./run_tests.sh
